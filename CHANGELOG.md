@@ -929,3 +929,16 @@
 ### Features
 
 * initial release ([151bb63](https://github.com/CoCreateJS/CoCreate-events/commit/151bb637d2f5247edcb0577e74f9ec61c18de7ec))
+# [4.0.0] - 2026-12-05
+
+### Added
+
+- Introduced a shared isomorphic programmatic event core with exact and Evaluate-expression matching.
+- Added server and core entry points; retained declarative browser behavior through the client entry point.
+- Added named and default `on`, `once`, `off`, and `emit` APIs.
+
+### Changed
+
+- Replaced the Utils event factory with one runtime-level event registry.
+- Event names now match as complete strings; awaited dispatch is selected with `payload.await`.
+

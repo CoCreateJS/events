@@ -1,6 +1,25 @@
 # @cocreate/events
 
-A declarative, event-driven DOM engine configured entirely through HTML5 attributes. Bind any DOM event, observer, or custom event to one or many target elements, then assign values to their properties, attributes, styles, classes, or markup without writing JavaScript. Every binding follows a single, predictable grammar: an **event prefix** declares when to run, **dash options** declare how and where to run, and **dot assignments** declare what to change.
+A unified, isomorphic event system for programmatic JavaScript events and declarative browser HTML events. The shared core owns exact and Evaluate-expression subscriptions in one registry per JavaScript runtime. Browser entry points also provide the declarative DOM engine: bind DOM events, observers, and custom events through HTML attributes.
+
+## Programmatic events
+
+`@cocreate/events` exposes `on`, `once`, `off`, and `emit` as named exports and on its default export. Use `@cocreate/events/core` when only programmatic events are needed; it does not load declarative browser initialization. The package root resolves to the core on the server and to the core plus declarative functionality in browsers. `@cocreate/events/client` and `@cocreate/events/server` select those entry points directly.
+
+```js
+import events, { on, once, off, emit } from "@cocreate/events";
+import coreEvents from "@cocreate/events/core";
+
+on("db.object.update", listener);
+once("db.object.update", oneTimeListener);
+off("db.object.update", listener);
+emit("db.object.update", payload);
+await coreEvents.emit("db.object.update", { ...payload, await: true });
+```
+
+Event names are complete strings: `db`, `db.object`, and `db.object.update` are independent events. Dots are useful for naming conventions, but do not imply hierarchical matching. Names containing `$` are evaluated against the emitted event name and payload by CoCreate Evaluate. Listeners run asynchronously; set `payload.await` to `true` to await completion and select a reply matching the request UUID.
+
+Every entry point in a runtime uses the same core module and registries. Separate windows, workers, and Node processes have separate registries; use Socket, Cluster, or IPC to communicate across those boundaries. Module routing and operation execution remain the responsibility of the relevant module. Declarative attributes, native DOM events, Actions, and Observer integration remain available through the browser entry point.
 
 ---
 
