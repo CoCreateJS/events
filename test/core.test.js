@@ -33,3 +33,31 @@ test("awaited dispatch resolves a UUID-correlated listener result", async () => 
     off("test.response", handler);
     assert.deepEqual(result, { uuid: "request-1", result: "ok" });
 });
+
+test("replies without a usable request UUID are never selected", async () => {
+    const handler = () => ({ result: "unmatched" });
+    on("test.uncorrelated", handler);
+    const payload = {};
+    const result = await emit("test.uncorrelated", { ...payload, await: true });
+    off("test.uncorrelated", handler);
+    assert.deepEqual(result, { ...payload, await: true });
+});
+
+test("non-awaited listener failures use runtime error handling without escaping", async t => {
+    const previous = globalThis.CoCreate;
+    const errors = [];
+    globalThis.CoCreate = { onEventError: (...args) => errors.push(args) };
+    const handler = () => { throw new Error("listener failed"); };
+    on("test.non-awaited-error", handler);
+    t.after(() => {
+        off("test.non-awaited-error", handler);
+        if (previous === undefined) delete globalThis.CoCreate;
+        else globalThis.CoCreate = previous;
+    });
+
+    emit("test.non-awaited-error", { marker: true });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(errors.length, 1);
+    assert.equal(errors[0][0].message, "listener failed");
+    assert.equal(errors[0][1], "test.non-awaited-error");
+});

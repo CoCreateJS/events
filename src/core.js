@@ -56,7 +56,10 @@ async function dispatch(event, payload) {
         }
     }
     const replies = await Promise.all(calls);
-    return replies.find(reply => reply?.uuid === payload?.uuid) || payload;
+    const requestUUID = payload?.uuid;
+    if (typeof requestUUID !== "string" || requestUUID.length === 0) return payload;
+    return replies.find(reply =>
+        typeof reply?.uuid === "string" && reply.uuid === requestUUID) || payload;
 }
 
 export function emit(event, payload) {
@@ -65,8 +68,14 @@ export function emit(event, payload) {
     const task = dispatch(event, payload);
     if (payload?.await === true) return task;
     task.catch(error => {
-        if (typeof globalThis.reportError === "function") globalThis.reportError(error);
-        else queueMicrotask(() => { throw error; });
+        try {
+            if (typeof globalThis.reportError === "function") globalThis.reportError(error);
+            else if (typeof globalThis.CoCreate?.onEventError === "function")
+                globalThis.CoCreate.onEventError(error, event, payload);
+            else console.error("[@cocreate/events] Listener dispatch failed:", error);
+        } catch (reportingError) {
+            console.error("[@cocreate/events] Error handler failed:", reportingError);
+        }
     });
     return hadListeners;
 }
