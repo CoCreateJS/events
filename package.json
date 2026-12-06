@@ -1,16 +1,18 @@
 {
   "name": "@cocreate/events",
   "version": "4.0.0",
-  "description": "A unified isomorphic event system with declarative browser events.",
+  "description": "Isomorphic JavaScript event system for programmatic subscriptions and declarative browser DOM events, with shared listener dispatch and expression-based matching.",
   "keywords": [
+    "javascript",
+    "nodejs",
     "events",
-    "low-code",
+    "event-driven",
+    "browser",
+    "dom",
+    "declarative",
+    "isomorphic",
     "realtime",
-    "realtime-framework",
-    "collaboration",
-    "shared-editing",
-    "html5-framework",
-    "javascript-framework"
+    "cocreatejs"
   ],
   "publishConfig": {
     "access": "public"
