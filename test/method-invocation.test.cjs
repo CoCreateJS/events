@@ -4,19 +4,25 @@ const path = require("node:path");
 const vm = require("node:vm");
 const test = require("node:test");
 
-const code = fs.readFileSync(path.join(__dirname, "../src/index.js"), "utf8")
+const code = fs.readFileSync(path.join(__dirname, "../src/client.js"), "utf8")
     .replace(/^import .*;\r?\n/gm, "")
+    .replace(/^export \{.*\};\r?\n/gm, "")
     .replace("CoCreateEvents.init();", "")
     .replace("export default CoCreateEvents;", "globalThis.CoCreateEvents = CoCreateEvents;");
 
 const context = {
     action: {},
     observer: {},
+    events: {},
+    on() {},
+    once() {},
+    off() {},
+    emit() {},
     queryElements: () => [],
     getAttribute: () => undefined
 };
 const resolverCode = fs.readFileSync(
-    path.join(path.dirname(require.resolve("@cocreate/utils")), "modules/resolveProperty.js"), "utf8"
+    path.join(__dirname, "../../utils/src/modules/object/resolveProperty.js"), "utf8"
 ).replace("export function resolveProperty", "function resolveProperty");
 vm.runInNewContext(resolverCode + "\n" + code, context);
 
@@ -25,7 +31,9 @@ test.before(async () => {
     const previousWindow = globalThis.window;
     globalThis.window = {};
     try {
-        context.evaluateSync = (await import("../../evaluate/src/client.js")).evaluateSync;
+        const evaluate = await import("../../evaluate/src/client.js");
+        context.evaluateSync = evaluate.evaluateSync;
+        context.evaluateAsync = evaluate.evaluateAsync;
     } finally {
         if (previousWindow === undefined) delete globalThis.window;
         else globalThis.window = previousWindow;
@@ -181,7 +189,7 @@ test("missing editor details and rejected updates never fall through to DOM inse
         insertAdjacentHTML() { assert.fail("Must not bypass the editor"); }
     };
     target.editorDetails = { editorElement: target };
-    await assert.rejects(context.CoCreateEvents.setValue(source, source, target, "click"), /source position/);
+    await assert.rejects(context.CoCreateEvents.setValue(source, source, target, "click"), /source range/);
     target.editorDetails.contentStart = 5;
     target.editor.updateText = async () => { throw new Error("commit failed"); };
     await assert.rejects(context.CoCreateEvents.setValue(source, source, target, "click"), /commit failed/);
