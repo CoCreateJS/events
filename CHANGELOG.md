@@ -1,3 +1,11 @@
+## [3.0.1](https://github.com/CoCreateJS/events/compare/v3.0.0...v3.0.1) (2026-12-10)
+
+
+### Bug Fixes
+
+* **events:** harden response matching and listener errors ([a9e0385](https://github.com/CoCreateJS/events/commit/a9e0385d4afd9e49168b5b981e307d029717b30c))
+* update dependencies and release automation ([b45c97a](https://github.com/CoCreateJS/events/commit/b45c97a075bf33324ae9f3358628ba2b0854905c))
+
 # [3.0.0](https://github.com/CoCreateJS/events/compare/v2.0.2...v3.0.0) (2026-12-04)
 
 
@@ -941,4 +949,3 @@
 
 - Replaced the Utils event factory with one runtime-level event registry.
 - Event names now match as complete strings; awaited dispatch is selected with `payload.await`.
-
