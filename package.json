@@ -1,6 +1,6 @@
 {
   "name": "@cocreate/events",
-  "version": "3.0.1",
+  "version": "3.0.2",
   "description": "Isomorphic JavaScript event system for programmatic subscriptions and declarative browser DOM events, with shared listener dispatch and expression-based matching.",
   "keywords": [
     "javascript",
