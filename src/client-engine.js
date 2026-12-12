@@ -1,0 +1,125 @@
+export function createEngine(root = document, deps = {}) {
+ const defaults = {toggle:['click'],click:['click'],hover:['mouseover','mouseout'],mouseover:['mouseover'],mouseout:['mouseout'],input:['input'],change:['change'],selected:['click'],onload:['onload'],observe:['observer'],intersection:['intersection'],resize:['onload','resize'],localstorage:['onload'],focus:['focus'],blur:['blur'],error:['error']};
+ const plans = new WeakMap();
+ const elements = new Map();
+ const staticValues = new WeakMap();
+ const custom = new Set();
+ const knownTargets = new Set(["class","src","href","value","hidden","disabled","checked","selected","aria-expanded","aria-hidden","aria-pressed","aria-current","textcontent","innerhtml","save"]);
+ 
+ const query = (source, selector, prefix) => deps.queryElements ? deps.queryElements({element:source,selector,prefix}) : root.querySelectorAll(selector);
+ const evaluate = (value, node) => deps.evaluateAsync ? deps.evaluateAsync({executeAST:value,node,sandbox:{$this:node}}) : value;
+ const resize = typeof ResizeObserver==='function'?new ResizeObserver(entries => {for(const e of entries) for(const p of plans.get(e.target)?.values() || []) if(p.events.includes('resize')) {e.target.width=e.contentRect.width+'px';e.target.setAttribute(p.name+'-if-value',e.target.width);run(e.target,p);}}):null;
+ function property(target,key){
+  if(deps.resolveProperty){const resolved=deps.resolveProperty(target,key);if(resolved!==undefined)return resolved;}
+  if(key in target)return key;
+  for(let proto=target;proto;proto=Object.getPrototypeOf(proto)){const found=Object.getOwnPropertyNames(proto).find(k=>k.toLowerCase()===key.toLowerCase());if(found!==undefined)return found;}
+  return key;
+ }
+ async function insert(target,method,position,content){
+  if(deps.insert)return deps.insert(target,method,position,content);
+  const current=target.editor;
+  const stored=deps.getEditorDetails?.(target);
+  const details=typeof current?.getStart==='function'?current:target.editorDetails||stored;
+  const detail=Array.isArray(details)?details.find(item=>item.liveNode===target||item.element===target):details;
+  const sourceDetails=detail||details;
+  const editorElement=sourceDetails?.element||sourceDetails?.editorElement||target.closest?.('[editor], [contenteditable]');
+  if(!editorElement?.editor?.updateText)return target[method](position,content);
+  const point=sourceDetails.getInsertionPoint?.(position);
+  if(point)return point.editor.updateText({start:point.offset,length:0,value:String(content)});
+  if(typeof sourceDetails.getInsertionPoint==='function')throw new RangeError('Invalid editor insertion position');
+  const outer=sourceDetails.getOuterRange?.(),inner=sourceDetails.getContentRange?.();
+  const start=({beforebegin:outer?.start??sourceDetails.start,afterbegin:inner?.start??sourceDetails.contentStart,beforeend:inner?.end??sourceDetails.contentEnd,afterend:outer?.end??sourceDetails.end})[position];
+  if(!Number.isInteger(start))throw new RangeError('Editor insertion requires a current source range');
+  return editorElement.editor.updateText({start,length:0,value:String(content)});
+ }
+ const next=(values,old,deactivate)=>deactivate?'':values[(values.indexOf(old)+1)%values.length];
+ function compile(el,name){
+  const options={}, ops=[];
+  for(const a of el.attributes){if(a.name.startsWith(name+'-'))options[a.name.slice(name.length+1)]=a.value;else if(a.name.startsWith(name+'.'))ops.push([a.name.slice(name.length+1),a.value]);else if(a.name===name&&a.value.trim().startsWith('{'))ops.push(...Object.entries(JSON.parse(a.value)).map(([k,v])=>[k,v,true]));else if(a.name===name&&a.value.trim().startsWith('$'))ops.push([null,a.value,true]);}
+  for(const op of ops)if(!op[2]&&!deps.getAttribute&&typeof op[1]==='string')staticValues.set(op,op[1].split(',').map(x=>x.trim()));
+  return {name,options,ops,events:options.events?.split(',').map(x=>x.trim()).filter(Boolean)||defaults[name]||[],controller:new AbortController()};
+ }
+ function apply(el,key,raw,deactivate,source,prefix){
+  const values=Array.isArray(raw)?raw:typeof raw==='string'?raw.split(',').map(x=>x.trim()):[raw];
+  if(key==='class'){const old=values.find(v=>v.split(' ').every(c=>el.classList.contains(c)))||'';const value=next(values,old,deactivate);if(old)el.classList.remove(...old.split(' '));if(value)el.classList.add(...value.split(' '));return;}
+  if(key==='style'){const old=values.find(v=>el.getAttribute('style')?.replace(/\s/g,'').includes(v.replace(/\s/g,'')))||'';if(old)el.style.removeProperty(old.split(':')[0].trim());const value=next(values,old,deactivate);if(value)for(const s of value.split(';')){const i=s.indexOf(':');if(i>0)el.style.setProperty(s.slice(0,i).trim(),s.slice(i+1).trim());}return;}
+  if(key==='value'&&el.setValue){const old=el.getValue();const write=v=>el.setValue(next(values,v,deactivate),el===source&&['input','change'].includes(prefix)?true:undefined);return old?.then?old.then(write):write(old);}
+  let target=el;const explicit=key.startsWith('$');if(explicit){const parts=key.slice(1).split('.');key=parts.pop();for(const part of parts){target=target[property(target,part)];if(target==null)return;}}
+  const actual=property(target,key);
+  if(key!=='type'&&(explicit||actual in target)){const old=target[actual];const value=next(values,old,deactivate);if(typeof old==='function'){if(explicit||value!==false&&value!=='false')old.call(target,value);}else target[actual]=value;}else el.setAttribute(key,next(values,el.getAttribute(key),deactivate));
+ }
+ function applyEntries(target,source,eventRoot,prefix,plan,op,rawValue){
+  const [rawKey]=op;
+  const entries=rawKey===null?Object.entries(rawValue||{}):[[rawKey,rawValue]];
+  let pending;
+  for(const [key,item] of entries){
+   const lower=key.toLowerCase();
+   let result;
+   if(lower==='insertadjacenthtml'||lower==='insertadjacenttext'){
+    const method=lower.endsWith('html')?'insertAdjacentHTML':'insertAdjacentText';
+    const selected=plan.options.value??(plan.options.element?query(source,plan.options.element,prefix)[0]?.getValue?.():source.getValue?.())??source.value??'';
+    const insertContent=content=>insert(target,method,String(item).toLowerCase(),content??'');
+    result=selected?.then?selected.then(insertContent):insertContent(selected);
+   }else if(lower==='insertadjacentelement'){
+    const element=plan.options.element?query(source,plan.options.element,prefix)[0]:null;
+    if(element)result=target.insertAdjacentElement(item,element);
+   }else result=apply(target,key,staticValues.get(op)??item,source!==eventRoot,source,prefix);
+   if(result?.then)pending=pending?pending.then(()=>result):result;
+   else if(pending)pending=pending.then(()=>result);
+  }
+  return pending;
+ }
+ function applyOperations(target,source,eventRoot,prefix,plan){
+  let pending;
+  const schedule=task=>{
+   if(pending){pending=pending.then(task);return;}
+   const result=task();
+   if(result?.then)pending=result;
+  };
+  for(const op of plan.ops){
+   const [rawKey,rawValue,ast]=op;
+   const resolved=ast?evaluate(rawValue,source):deps.getAttribute?deps.getAttribute(source,prefix+'.'+rawKey):rawValue;
+   if(resolved?.then)schedule(()=>resolved.then(value=>applyEntries(target,source,eventRoot,prefix,plan,op,value)));
+   else schedule(()=>applyEntries(target,source,eventRoot,prefix,plan,op,resolved));
+  }
+  return pending;
+ }
+ async function run(el,plan,params){
+  if(!el.isConnected)return;
+  const group=plan.options.group;
+  const sources=group?root.querySelectorAll('['+plan.name+'-group="'+CSS.escape(group)+'"]'):[el];
+  for(const source of sources){
+   const current=plans.get(source)?.get(plan.name)||plan;
+   const options=current.options;
+   if(options.on)await new Promise(resolve=>root.addEventListener(options.on,resolve,{once:true,signal:current.controller.signal}));
+   if(+options['set-timeout']>0)await new Promise(resolve=>setTimeout(resolve,+options['set-timeout']));
+   if(!source.isConnected)continue;
+   if('once'in options&&current.ran)continue;
+   current.ran=true;
+   if(+options['set-interval']>0&&!current.timer)current.timer=setInterval(()=>{
+    if(!el.isConnected||!source.isConnected){clearInterval(current.timer);current.timer=null;return;}
+    run(el,plan);
+   },+options['set-interval']);
+   const targets=options.query||params?query(source,options.query||params,plan.name):[source];
+   for(const target of targets){const pending=applyOperations(target,source,el,plan.name,current);if(pending)await pending;}
+  }
+  el.dispatchEvent(new CustomEvent(plan.name+'End',{detail:{}}));
+ }
+ async function setValue(rootElement,sourceElement,targetElement,prefix,events){
+  if(events?.includes('mouseout')&&targetElement.matches?.(':hover')){
+   targetElement.addEventListener('mouseout',()=>setValue(rootElement,sourceElement,targetElement,prefix,events),{once:true});
+   return;
+  }
+  const plan=plans.get(sourceElement)?.get(prefix)||compile(sourceElement,prefix);
+  return applyOperations(targetElement,sourceElement,rootElement,prefix,plan);
+ }
+ function dispose(el){const map=plans.get(el);if(!map)return;for(const p of map.values()){p.controller.abort();clearInterval(p.timer);p.io?.disconnect();p.mo?.disconnect();if(p.observerName)deps.observer?.uninit(p.observerName);}resize?.unobserve(el);plans.delete(el);elements.delete(el);}
+ function register(name,events){if(!name)return;if(events!==undefined)defaults[name]=events;if(custom.has(name))return;custom.add(name);deps.actions?.init({name,endEvent:name+"End",callback:({element,params})=>{const p=plans.get(element)?.get(name);if(p)return run(element,p,params);}});}
+ for(const name of Object.keys(defaults))register(name);
+ function init(el){if(!el.attributes)return;const old=plans.get(el);for(const name of (el.getAttribute('event-name')||'').split(',').map(x=>x.trim()).filter(Boolean))register(name);const active=new Set();for(const a of el.attributes){if(custom.has(a.name))active.add(a.name);const dot=a.name.indexOf(".");if(dot>0&&knownTargets.has(a.name.slice(dot+1).toLowerCase())&&custom.has(a.name.slice(0,dot)))active.add(a.name.slice(0,dot));for(const suffix of ["-group","-query","-element"]){if(a.name.endsWith(suffix)&&custom.has(a.name.slice(0,-suffix.length)))active.add(a.name.slice(0,-suffix.length));}}const names=new Set([...active,...(old?.keys()||[])]);for(const name of names){if(!active.has(name)){const stale=old?.get(name);if(stale){stale.controller.abort();clearInterval(stale.timer);stale.io?.disconnect();stale.mo?.disconnect();if(stale.observerName)deps.observer?.uninit(stale.observerName);old.delete(name);}continue;}const p=compile(el,name);const previous=old?.get(name);const signature=JSON.stringify([p.options,p.ops,p.events]);if(previous?.signature===signature)continue;if(previous){previous.controller.abort();clearInterval(previous.timer);previous.io?.disconnect();previous.mo?.disconnect();if(previous.observerName)deps.observer?.uninit(previous.observerName);}p.signature=signature;let map=plans.get(el);if(!map)plans.set(el,map=new Map());map.set(name,p);for(const event of p.events){if(event==='onload'){run(el,p);continue;}if(event==='resize'){resize?.observe(el);continue;}if(event==='intersection'){if(typeof IntersectionObserver!=='function')continue;p.io=new IntersectionObserver(entries=>{for(const e of entries){const trigger=p.options.trigger||'both';if(trigger==='both'||(trigger==='visible')===e.isIntersecting){el.setAttribute(name+'-is-visible',String(e.isIntersecting));run(el,p);if('once'in p.options&&p.options.once!=='false')p.io.unobserve(el);}}},{root:p.options.root?root.querySelector(p.options.root):null,rootMargin:p.options['root-margin']||'0px',threshold:JSON.parse(p.options.threshold||'[0]')});p.io.observe(el);continue;}if(event==='observer'){const selector=p.options.selector||p.options.query;const types=(p.options.types|| (p.options['attribute-filter']?'attributes':'addedNodes')).split(',').map(x=>x.trim()).filter(Boolean);const attributeFilter=p.options['attribute-filter']?.split(',').map(x=>x.trim()).filter(Boolean);if(deps.observer){p.observerName=`CoCreateEventsV7:${name}:${++observerId}`;deps.observer.init({name:p.observerName,types,selector,attributeFilter,callback:mutation=>{if((!selector||mutation.target.matches?.(selector))&&root.contains?.(mutation.target))run(el,p);}});}else{p.mo=new MutationObserver(records=>{if(records.some(r=>r.type==='attributes'?types.includes('attributes')&&(!selector||r.target.matches(selector)):types.includes('addedNodes')&&[...r.addedNodes].some(n=>n.nodeType===1&&(!selector||n.matches(selector)||n.querySelector(selector)))))run(el,p);});p.mo.observe(root,{subtree:true,childList:true,attributes:types.includes('attributes')||!!attributeFilter,...(attributeFilter?.length?{attributeFilter}:{})});}continue;}el.addEventListener(event,e=>{const selectionChanged=(el.type==='checkbox'||el.type==='radio')&&p.checked!==el.checked;if(e.detail?.skip===true&&p.prev===e.type&&['input','change'].includes(e.type)&&!selectionChanged){p.prev='';return;}if(p.prev===e.type&&['mouseover','mouseout'].includes(e.type))return;p.prev=e.type;p.checked=el.checked;if((el.getAttribute('actions')||'').includes(name))return;for(const [attr,method]of [['prevent-default','preventDefault'],['stop-propagation','stopPropagation'],['stop-immediate-propagation','stopImmediatePropagation']])if(attr in p.options&&p.options[attr]!=='false')e[method]();run(el,p);},{signal:p.controller.signal});}if(map.size)elements.set(el,Object.fromEntries([...map].map(([key,value])=>[key,{events:value.events}])));else elements.delete(el);}}
+ function walkMany(nodes,fn){const stack=[];for(let i=nodes.length-1;i>=0;i--)stack.push(nodes[i]);while(stack.length){const node=stack.pop();if(node.nodeType!==1)continue;fn(node);for(let child=node.lastElementChild;child;child=child.previousElementSibling)stack.push(child);}}
+ function walk(el,fn){walkMany([el],fn);}
+ let observerId=0;
+ for(const el of root.querySelectorAll('[event-name]'))for(const name of el.getAttribute('event-name').split(','))register(name.trim());for(const el of root.querySelectorAll('*'))init(el);
+ const observer=new MutationObserver(records=>{for(const r of records){if(r.type==='attributes'){const a=r.attributeName;if(a==='event-name'||custom.has(a)||custom.has(a.split('.')[0])||(!a.endsWith('-is-visible')&&!a.endsWith('-if-value')&&[...custom].some(name=>a.startsWith(name+'-'))))init(r.target);}else{walkMany([...r.removedNodes].filter(node=>!node.isConnected),dispose);walkMany(r.addedNodes,init);}}});observer.observe(root,{subtree:true,childList:true,attributes:true});return {elements,knownTargets:[...knownTargets],run,init,dispose,setValue,initPrefix(name,events){register(name,events);for(const el of root.querySelectorAll('*'))init(el);},initElements(elements,name,events){register(name,events);for(const el of elements)init(el);},__updateElements(el,name,events,params){const plan=plans.get(el)?.get(name);if(plan)return run(el,plan,params);},__getNextValue(values,value,deactivate){if(deactivate)return "";const index=values.indexOf(value);return index===-1?values[0]:values[(index+1)%values.length];},getPlan(el,name){return plans.get(el)?.get(name);},disconnect(){observer.disconnect();resize?.disconnect();walkMany(root.querySelectorAll('*'),dispose);}};
+}
