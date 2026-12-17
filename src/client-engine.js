@@ -33,6 +33,7 @@ export function createEngine(root = document, deps = {}) {
   if(!Number.isInteger(start))throw new RangeError('Editor insertion requires a current source range');
   return editorElement.editor.updateText({start,length:0,value:String(content)});
  }
+ const booleanAttributes=new Set(['allowfullscreen','async','autofocus','autoplay','checked','controls','default','defer','disabled','formnovalidate','hidden','inert','ismap','itemscope','loop','multiple','muted','nomodule','novalidate','open','playsinline','readonly','required','reversed','selected']);
  const next=(values,old,deactivate)=>deactivate?'':values[(values.indexOf(old)+1)%values.length];
  function compile(el,name){
   const options={}, ops=[];
@@ -47,7 +48,7 @@ export function createEngine(root = document, deps = {}) {
   if(key.toLowerCase()==='$value'&&el.setValue){const old=el.getValue();const write=v=>el.setValue(next(values,v,deactivate),el===source&&['input','change'].includes(prefix)?true:undefined);return old?.then?old.then(write):write(old);}
   let target=el;const explicit=key.startsWith('$');if(explicit){const parts=key.slice(1).split('.');key=parts.pop();for(const part of parts){target=target[property(target,part)];if(target==null)return;}}
   const actual=explicit?property(target,key):key;
-  if(explicit){const old=target[actual];const value=next(values,old,deactivate);if(typeof old==='function'){return old.call(target,value);}else target[actual]=value;}else el.setAttribute(key,next(values,el.getAttribute(key),deactivate));
+  if(explicit){const old=target[actual];const value=next(values,old,deactivate);if(typeof old==='function'){return old.call(target,value);}else target[actual]=value;}else if(booleanAttributes.has(key.toLowerCase())){const enabled=value=>value!==false&&value!==null&&value!==undefined&&String(value).toLowerCase()!=='false';const states=values.map(enabled);el.toggleAttribute(key,!deactivate&&next(states,el.hasAttribute(key),false)===true);}else el.setAttribute(key,next(values,el.getAttribute(key),deactivate));
  }
  function applyEntries(target,source,eventRoot,prefix,plan,op,rawValue){
   const [rawKey]=op;
