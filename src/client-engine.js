@@ -50,16 +50,15 @@ export function createEngine(root = document, deps = {}) {
   const actual=explicit?property(target,key):key;
   if(explicit){const old=target[actual];const value=next(values,old,deactivate);if(typeof old==='function'){return old.call(target,value);}else target[actual]=value;}else if(booleanAttributes.has(key.toLowerCase())){const enabled=value=>value!==false&&value!==null&&value!==undefined&&String(value).toLowerCase()!=='false';const states=values.map(enabled);el.toggleAttribute(key,!deactivate&&next(states,el.hasAttribute(key),false)===true);}else el.setAttribute(key,next(values,el.getAttribute(key),deactivate));
  }
- function applyEntries(target,source,eventRoot,prefix,plan,op,rawValue){
+ async function applyEntries(target,source,eventRoot,prefix,plan,op,rawValue,eventSource=source){
   const [rawKey]=op;
   const entries=rawKey===null?Object.entries(rawValue||{}):[[rawKey,rawValue]];
-  let pending;
   for(const [key,item] of entries){
    const lower=key.toLowerCase();
    let result;
    if(lower==='$insertadjacenthtml'||lower==='$insertadjacenttext'){
     const method=lower.endsWith('html')?'insertAdjacentHTML':'insertAdjacentText';
-    const contentSource=plan.options.element?query(source,plan.options.element,prefix)[0]:source;
+    const contentSource=plan.options.element?query(source,plan.options.element,prefix)[0]:eventSource;
     if(plan.options.value===undefined&&!contentSource)continue;
     const selected=plan.options.value??contentSource?.getValue?.()??contentSource?.value??'';
     const insertContent=content=>insert(target,method,String(item).toLowerCase(),content??'');
@@ -67,11 +66,9 @@ export function createEngine(root = document, deps = {}) {
    }else if(lower==='$insertadjacentelement'){
     const element=plan.options.element?query(source,plan.options.element,prefix)[0]:null;
     if(element)result=target.insertAdjacentElement(item,element);
-   }else result=apply(target,key,staticValues.get(op)??item,source!==eventRoot,source,prefix);
-   if(result?.then)pending=pending?pending.then(()=>result):result;
-   else if(pending)pending=pending.then(()=>result);
+   }else result=apply(target,key,staticValues.get(op)??item,source!==eventRoot,eventSource,prefix);
+   if(result?.then)await result;
   }
-  return pending;
  }
  function applyOperations(target,source,eventRoot,prefix,plan,eventSource=source,payload){
   let pending;
@@ -82,19 +79,19 @@ export function createEngine(root = document, deps = {}) {
   };
   for(const op of plan.ops){
    const [rawKey,rawValue,ast]=op;
-   schedule(()=>{const resolved=ast||payload!==undefined||eventSource!==eventRoot?evaluate(rawValue,eventSource,payload):deps.getAttribute?deps.getAttribute(source,prefix+'.'+rawKey):rawValue;return resolved?.then?resolved.then(value=>applyEntries(target,source,eventRoot,prefix,plan,op,value)):applyEntries(target,source,eventRoot,prefix,plan,op,resolved);});
+   schedule(()=>{const resolved=ast||payload!==undefined||eventSource!==eventRoot?evaluate(rawValue,eventSource,payload):deps.getAttribute?deps.getAttribute(source,prefix+'.'+rawKey):rawValue;return resolved?.then?resolved.then(value=>applyEntries(target,source,eventRoot,prefix,plan,op,value,eventSource)):applyEntries(target,source,eventRoot,prefix,plan,op,resolved,eventSource);});
   }
   return pending;
  }
  async function run(el,plan,params,eventSource=el,payload){
-  if(!el.isConnected)return;
+  if(!el.isConnected||plan.controller.signal.aborted)return;
   const group=plan.options.group;
   const sources=group?root.querySelectorAll('['+plan.name+'-group="'+CSS.escape(group)+'"]'):[el];
   for(const source of sources){
    const current=plans.get(source)?.get(plan.name)||plan;
    const options=current.options;
    if(+options['set-timeout']>0)await new Promise(resolve=>setTimeout(resolve,+options['set-timeout']));
-   if(!source.isConnected)continue;
+   if(!source.isConnected||current.controller.signal.aborted||plan.controller.signal.aborted)continue;
    if(+options['set-interval']>0&&!current.timer)current.timer=setInterval(()=>{
     if(!el.isConnected||!source.isConnected){clearInterval(current.timer);current.timer=null;return;}
     run(el,plan,params,eventSource,payload);
