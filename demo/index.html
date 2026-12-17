@@ -1,135 +1,31 @@
 <!DOCTYPE html>
 <html lang="en">
-	<head>
-		<title>Events | CoCreateJS</title>
-
-		<!-- CoCreate Favicon -->
-		<link
-			rel="icon"
-			type="image/png"
-			sizes="32x32"
-			href="../assets/favicon.ico" />
-
-		<!-- Custom CSS -->
-		<style type="text/css">
-			.test {
-				background: red;
-			}
-			.new {
-				background: yellow;
-			}
-			.active {
-				background-color: blue;
-			}
-			.hidden {
-				display: none;
-			}
-		</style>
-		<link rel="manifest" href="/manifest.webmanifest" />
-	</head>
-	<body>
-		<div toggle="active" class="test">
-			hhh
-			<!--<div  class="test">click me</div><br/>-->
-		</div>
-
-		<i
-			class="fas fa-plus-circle"
-			toggle="fa-minus-circle, fa-plus-circle"></i>
-
-		<article>
-			<div id="div-01" class="vdom-item">
-				<p>Here is div-01 i should get class hidden</p>
-				<div>
-					<div class="vdom-item">some content1</div>
-					<span toggle="test" toggle-query="$closest .vdom-item">
-						<i
-							class="height:16px"
-							src="/assets/svg/caret-down.svg"></i>
-					</span>
-				</div>
-				<div class="vdom-item">some content2</div>
-			</div>
-			<div class="vdom-item">some content3</div>
-			<div id="div-03">Here is div-03</div>
-		</article>
-		<br />
-		<hr />
-		<div class="vdom-item" toggle="active" toggle-query="article > div">
-			some content
-		</div>
-		<br />
-		<hr />
-		<div
-			class="vdom-item"
-			toggle-attribute="class"
-			toggle="active"
-			toggle-query=".vdom-item">
-			click for active
-		</div>
-		<br />
-		<hr />
-		TEST HERE
-		<div
-			class="vdom-item"
-			id="hey"
-			data-test=""
-			toggle-attribute="id"
-			toggle="active, other, hi, jean">
-			some content
-		</div>
-
-		<!-- custom event example -->
-		<div test-value="active" test-events="click" event>other content</div>
-		<!-- defining key example -->
-		<div click-query="#testing" click-value="hello, bye" click-key="ty">
-			click here
-		</div>
-		<div id="testing" class="{{ty}}">
-			<span class="{{ty}}"><b a="{{ty}}">other content {{ty}}</b></span>
-			<span class="{{ty}}"><b a="{{ty}}">other content {{ty}}</b></span>
-		</div>
-
-		<!-- defining key example -->
-		<div>
-			<div observe-query=".testing" observe-attribute="value">
-				testing this new value
-			</div>
-			<input
-				input-query=".testing"
-				input-attribute="value"
-				input-events="input, onload"
-				value="great test" />
-			<input class="testing {{ty}}" />
-			<div class="testing {{ty}}">other content</div>
-		</div>
-
-		<span
-			id="keyname"
-			clone-data="{'attributes': {'key': '{{keyname}}', 'value': ''}}"
-			{{keyname}}="test"
-			style="margin-right: 10px; padding: 5px">
-			<svg
-				class="svg"
-				width="12"
-				height="12"
-				viewBox="0 0 12 12"
-				xmlns="http://www.w3.org/2000/svg">
-				<path
-					d="M5 5V0h1v5h5v1H6v5H5V6H0V5h5z"
-					fill-rule="nonzero"
-					fill-opacity="1"
-					fill="#fff"
-					stroke="none"></path>
-			</svg>
-		</span>
-		<input
-			placeholder="Search all attributes"
-			input-value
-			input-key="keyname"
-			input-query="#keyname" />
-
-		<!--<script src="../dist/CoCreate-events.js"></script>-->
-		<script src="https://CoCreateJS.com/dist/CoCreate.js"></script>
-	</body>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>index | CoCreate Events</title>
+<style>
+body { font: 16px system-ui, sans-serif; margin: 2rem; line-height: 1.6; }
+button, input, textarea { font: inherit; margin: .25rem; }
+.active { background: seagreen; color: white; }
+.inactive { background: #eee; color: #222; }
+</style>
+</head>
+<body>
+<p><a href="index.html">Events demos</a></p>
+<h1>Declarative events</h1>
+<nav><a href="click.html">Click</a> · <a href="hover.html">Hover</a> · <a href="selected.html">Groups</a> · <a href="observer.html">Observers</a> · <a href="set-value.html">Values</a></nav>
+<h2>Toggle</h2>
+<button toggle-query="#panel" toggle.hidden="true,false">Toggle panel</button>
+<p id="panel">Panel content</p>
+<h2>Custom prefix and once</h2>
+<button event="preview" preview-on="click" preview-query="#status" preview.$textContent="Previewed">Preview</button>
+<button event="initialize" initialize-once="click" initialize-query="#status" initialize.$textContent="Initialized once">Initialize once</button>
+<p id="status" aria-live="polite">Ready</p>
+<h2>Shared events</h2>
+<button id="emit">Emit demo.ready</button>
+<p event="ready" ready-on="demo.ready" ready.$textContent="Shared event received">Waiting</p>
+<script>document.querySelector('#emit').addEventListener('click', () => CoCreate.emit('demo.ready', {}));</script>
+<script src="../dist/CoCreate-events.min.js"></script>
+</body>
 </html>
