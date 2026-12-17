@@ -19,7 +19,14 @@ import { createEngine } from "./client-engine.js";
 export { on, once, off, emit };
 export { createEngine };
 
+const knownTargets = [
+        "class", "src", "href", "value", "hidden", "disabled", "checked",
+        "selected", "aria-expanded", "aria-hidden", "aria-pressed",
+        "aria-current", "save"
+    ];
+
 const engine = createEngine(document, {
+    knownTargets,
     evaluateAsync,
     queryElements,
     resolveProperty,
@@ -34,11 +41,7 @@ const engine = createEngine(document, {
 
 const CoCreateEvents = {
     elements: engine.elements,
-    knownTargets: [
-        "class", "src", "href", "value", "hidden", "disabled", "checked",
-        "selected", "aria-expanded", "aria-hidden", "aria-pressed",
-        "aria-current", "save"
-    ],
+    knownTargets,
     init(prefix, events) {
         if (prefix) return this.initPrefix(prefix, events);
         for (const element of document.querySelectorAll("*")) engine.init(element);
