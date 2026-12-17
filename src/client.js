@@ -524,7 +524,7 @@ const CoCreateEvents = {
             if (querySelector || params) {
                 targetElements = queryElements({
                     element: sourceElement,
-                    prefix: prefix,
+                    prefix: `${prefix}-`,
                     selector: querySelector || params
                 });
             }
@@ -704,7 +704,7 @@ const CoCreateEvents = {
                         if (contentSelector !== undefined) {
                             [contentSource] = queryElements({
                                 element: sourceElement,
-                                prefix,
+                                prefix: `${prefix}-`,
                                 selector: contentSelector
                             });
                             if (!contentSource) continue;
@@ -762,7 +762,7 @@ const CoCreateEvents = {
 
                     const elementsToInsert = queryElements({
                         element: sourceElement,
-                        prefix,
+                        prefix: `${prefix}-`,
                         selector: elementSelector
                     });
                     const elementToInsert = elementsToInsert[0];

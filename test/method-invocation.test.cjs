@@ -324,7 +324,7 @@ test("insertAdjacentElement moves the queried element without reading its value"
 
     await context.CoCreateEvents.setValue(source, source, target, "click");
 
-    assert.equal(query.prefix, "click");
+    assert.equal(query.prefix, "click-");
     assert.equal(query.selector, "$document #preview");
     assert.deepEqual(inserted, { position: "beforeend", element: movedElement });
 });
