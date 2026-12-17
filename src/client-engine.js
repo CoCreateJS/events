@@ -79,7 +79,7 @@ export function createEngine(root = document, deps = {}) {
   };
   for(const op of plan.ops){
    const [rawKey,rawValue,ast]=op;
-   schedule(()=>{const resolved=ast||payload!==undefined||eventSource!==eventRoot?evaluate(rawValue,eventSource,payload):deps.getAttribute?deps.getAttribute(source,prefix+'.'+rawKey):rawValue;return resolved?.then?resolved.then(value=>applyEntries(target,source,eventRoot,prefix,plan,op,value,eventSource)):applyEntries(target,source,eventRoot,prefix,plan,op,resolved,eventSource);});
+   schedule(()=>{const resolved=ast||payload!==undefined||eventSource!==source?evaluate(rawValue,eventSource,payload):deps.getAttribute?deps.getAttribute(source,prefix+'.'+rawKey):rawValue;return resolved?.then?resolved.then(value=>applyEntries(target,source,eventRoot,prefix,plan,op,value,eventSource)):applyEntries(target,source,eventRoot,prefix,plan,op,resolved,eventSource);});
   }
   return pending;
  }
@@ -97,7 +97,8 @@ export function createEngine(root = document, deps = {}) {
     run(el,plan,params,eventSource,payload);
    },+options['set-interval']);
    const targets=options.query||params?query(source,options.query||params,plan.name):[source];
-   for(const target of targets){const pending=applyOperations(target,source,el,plan.name,current,eventSource,payload);if(pending)await pending;}
+   const context=source===el?eventSource:source;
+   for(const target of targets){const pending=applyOperations(target,source,el,plan.name,current,context,payload);if(pending)await pending;}
   }
   el.dispatchEvent(new CustomEvent(plan.name+'End',{detail:{}}));
  }
