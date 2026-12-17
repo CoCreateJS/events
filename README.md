@@ -23,480 +23,138 @@ Every entry point in a runtime uses the same core module and registries. Separat
 
 ---
 
-## Documentation
-
-For a complete guide, live playground, and working demos refer to the [documentation](https://CoCreateJS.com/docs/events).
-
-## Table of Contents
-
-* [Features](#features)
-* [Installation](#installation)
-* [Usage](#usage)
-* [How it Works](#how-it-works)
-* [Anatomy of a Binding](#anatomy-of-a-binding)
-* [Event Prefixes](#event-prefixes)
-* [Assignment Targets](#assignment-targets)
-* [Value Semantics](#value-semantics)
-* [Targeting Elements](#targeting-elements)
-* [Options Reference](#options-reference)
-* [Observers](#observers)
-* [Groups](#groups)
-* [Custom Events](#custom-events)
-* [Actions Integration](#actions-integration)
-* [Behavior Notes](#behavior-notes)
-* [Announcements](#announcements)
-* [Roadmap](#roadmap)
-* [How to Contribute](#how-to-contribute)
-* [About](#about)
-* [License](#license)
-
----
-
-## Features
-
-* **Attribute-Driven Bindings:** Wire clicks, hovers, inputs, focus, mutations, resizes, and intersections without writing JavaScript.
-* **Universal Assignment:** Set any DOM property, HTML attribute, style declaration, class, or adjacent markup on a target element.
-* **Multi-Target Dispatch:** A single event can update many elements resolved through relational selectors such as `$parent`, `$next`, `$closest`, and `$document`.
-* **Value Rotation:** Comma separated values cycle on each trigger, producing toggles, tri-states, and round-robin behavior from a single attribute.
-* **Grouped Selection:** `-group` links elements so that activating one deactivates its peers, giving tabs, accordions, and radio behavior for free.
-* **Observer Support:** Mutation, intersection, and resize observers are declared with the same grammar as ordinary DOM events.
-* **Custom Events:** Register application-specific event names and drive them from markup or from the Actions pipeline.
-* **Timing Controls:** Debounce, delay, repeat, gate, and one-shot behavior via `-set-timeout`, `-set-interval`, `-on`, and `-once`.
-* **Actions Integration:** Every prefix is registered as an action, so bindings can be chained and sequenced with other CoCreate modules.
-
----
-
 ## Installation
 
 ```bash
 npm install @cocreate/events
 ```
 
-```bash
-yarn add @cocreate/events
-```
+## Declarative events
 
-### CDN
+A registered prefix identifies a declaration. Built-in prefixes include click, toggle, selected, hover, mouseover, mouseout, input, change, focus, blur, error, onload, observe, intersection, resize and localstorage.
 
-```html
-<script src="https://cdn.CoCreateJS.com/events/latest/CoCreate-events.min.js"></script>
-```
+| Syntax | Responsibility |
+| --- | --- |
+| `prefix` | Explicit initialization or object declaration |
+| `prefix-*` | Configuration and initialization discovery |
+| `prefix.knownTarget` | Operation and initialization discovery |
+| `prefix.attribute` | HTML attribute operation |
+| `prefix.$member` | JavaScript property assignment or method invocation |
 
----
-
-## Usage
-
-### Toggle an Attribute
+The known operation discovery targets are class, src, href, value, hidden, disabled, checked, selected, aria-expanded, aria-hidden, aria-pressed, aria-current and save. Other operations are available once a declaration is initialized; the list is not an execution allowlist.
 
 ```html
-<button toggle-query="#panel" toggle.hidden="true,false">Toggle panel</button>
-
-<div id="panel">Panel content</div>
+<button click.class="active">Activate</button>
+<button click-query="#panel" click.hidden="true,false">Toggle</button>
+<button click="" click.$customMethod="true">Run</button>
+<div id="panel">Panel</div>
 ```
 
-### Set a Property on Click
+### Operations
+
+Ordinary dot operations write HTML attributes, including when a JavaScript property has the same name. Class and style have dedicated rotation handlers. HTML boolean attributes use presence or absence; ARIA attributes retain string values.
+
+A leading dollar sign explicitly selects a JavaScript member. Existing functions are invoked; other members are assigned. Nested members such as `click.$style.color` are supported. Existing member names are resolved without case sensitivity. Use `$value` as an operation member to access component value handling when available.
 
 ```html
-<button click-query="$next" click.readonly="">Enable editing</button>
-<textarea readonly></textarea>
-```
-
-### Copy a Value Between Elements
-
-```html
-<input input-query="$document #preview" input.value="$value" />
+<button click-query="#preview" click.$textContent="Saved">Save</button>
+<input input-query="#preview" input.$textContent="$value">
 <span id="preview"></span>
 ```
 
-### Apply Styles and Classes
+Comma-separated values rotate against the current value. A bare prefix can also contain a JSON object of operations, whose values are evaluated in declaration order.
 
 ```html
-<button
-	click-query="#card"
-	click.style="background:tomato,background:seagreen"
-	click.class="is-active"></button>
+<button click-query="#preview"
+        click='{"class":"active","$textContent":"Saved"}'>Save</button>
 ```
 
-### Reveal on Hover
+### Event subscriptions
+
+Use `event` to register custom prefixes. Multiple names can be comma-separated. Use `prefix-on` for persistent subscriptions and `prefix-once` for one-time subscriptions. Both accept comma-separated event names. Explicit subscriptions replace the built-in defaults; when both are present their event lists are combined, with once taking precedence for overlapping names.
 
 ```html
-<div hover-query=".tools" hover.hidden="">
-	<div class="tools" hidden>Tools</div>
-</div>
+<div event="status" status-on="connect"
+     status.$textContent="Connected"></div>
+<div event="initialize" initialize-once="connect"
+     initialize.class="ready"></div>
 ```
 
-### Insert Markup
+Ordinary subscriptions receive native DOM events and shared CoCreate events. Explicit DOM targeting uses the DOM subscription path. A persistent declaration may run twice if the application emits the same event through both channels. Shared payloads are forwarded to Evaluate.
+
+### Event source and operation destination
+
+| Option | Responsibility |
+| --- | --- |
+| `prefix-target` | DOM event source |
+| `prefix-query` | Operation destination |
+| `prefix-selector` | Observer matching criteria |
+| `prefix-element` | Element argument or insertion content source |
+| `prefix-value` | Explicit insertion content |
+
+Without a query, operations apply to the declaration owner. Without a target, DOM events are received on the declaration owner. Targeted DOM subscriptions resolve the event source dynamically using delegated capture listeners.
 
 ```html
-<textarea click-query="#output" click.insertAdjacentHTML="beforeend"></textarea>
+<input id="name">
+<span input-target="#name" input.$textContent="$value"></span>
+<div event="preview" preview-on="input" preview-target="#name"
+     preview-query="#message" preview.$textContent="$value"></div>
+<div id="message"></div>
 ```
 
-The inserted content is read from the source element's value.
+Queries use CoCreate Utils queryElements, including relational selectors such as $parent, $next, $closest and $document.
 
----
+### Insertion
 
-## How it Works
-
-1. On load the module registers a set of built-in event prefixes and scans the document for matching elements.
-2. An element is initialized when it declares the bare prefix, a `-query`, or a `-group` attribute.
-3. Listeners are attached for the DOM events mapped to that prefix, or for the events named in `-events`.
-4. When the event fires, source elements are resolved: the element itself, or every member of its `-group`.
-5. Timing options such as `-on`, `-set-timeout`, `-set-interval`, and `-once` are evaluated.
-6. Target elements are resolved from `-query` using relational selectors.
-7. Every `prefix.target` assignment on the source element is applied to each target element.
-8. A `prefixEnd` event is dispatched on the element so that action chains can continue.
-9. A `MutationObserver` initializes elements added to the DOM later, so dynamically rendered markup is bound automatically.
-
----
-
-## Anatomy of a Binding
-
-Every binding is composed of three parts. The separator character determines the role of the attribute.
+Use explicit JavaScript operation names for adjacent insertion. HTML and text insertion use prefix-value when present, otherwise the selected prefix-element value or event source value. A missing explicit element skips insertion.
 
 ```html
-<button
-	click-query="$document #chat-body"
-	click-once
-	click.scroll-to="bottom"></button>
+<button click-query="#output" click-element="#content"
+        click.$insertAdjacentHTML="beforeend">Insert</button>
+<button click-query="#output" click-element="#content"
+        click.$insertAdjacentElement="beforeend">Move</button>
 ```
 
-| Part | Separator | Purpose | Example |
-| ---- | --------- | ------- | ------- |
-| Prefix | none | Declares the event that triggers the binding | `click` |
-| Option | dash `-` | Configures how and where the binding runs | `click-query`, `click-once` |
-| Assignment | dot `.` | Declares what is written to the target | `click.value`, `click.hidden` |
-
-> Dash attributes are always configuration. Dot attributes are always assignments. Any attribute using a dash is ignored by the assignment engine, and vice versa.
-
----
-
-## Event Prefixes
-
-Each prefix listens to one or more native DOM events.
-
-| Prefix | DOM Events | Typical Use |
-| ------ | ---------- | ----------- |
-| `click` | `click` | Buttons, links, menu items |
-| `toggle` | `click` | Show/hide, on/off, rotating states |
-| `selected` | `click` | Tabs and selection lists, usually with `-group` |
-| `hover` | `mouseover`, `mouseout` | Reveal on hover, auto-reverting |
-| `mouseover` | `mouseover` | Enter-only behavior |
-| `mouseout` | `mouseout` | Leave-only behavior |
-| `input` | `input` | Live binding as the user types |
-| `change` | `change` | Commit on change, selects and checkboxes |
-| `focus` | `focus` | Focus styling and hints |
-| `blur` | `blur` | Validation and cleanup |
-| `onload` | runs immediately | Initialization on parse or insertion |
-| `observe` | `MutationObserver` | React to DOM changes |
-| `intersection` | `IntersectionObserver` | Scroll reveals, lazy loading |
-| `resize` | `ResizeObserver`, load | Responsive behavior |
-| `localstorage` | runs immediately | Hydrate from stored state |
-
-Override the events for any prefix with `-events`:
-
-```html
-<div click-events="dblclick, keyup" click-query="#panel" click.hidden=""></div>
-```
-
----
-
-## Prefix Objects
-
-The standalone prefix accepts a JSON object of assignments. Keys name the same
-targets as dot bindings; use `$` for explicit JavaScript properties and methods:
-
-```html
-<input
-    input-query="$document #preview"
-    input='{"$textContent": "$value"}' />
-<span id="preview"></span>
-```
-
-The object is read from the raw attribute value. Its keys are not executed as
-AST operators on the source element. Each value is evaluated through AST when
-its assignment executes, using the source element as `$this` and the value
-source for `$value`.
-
-Assignments execute in DOM attribute order. Object entries expand at the
-position of the prefix attribute, in JavaScript object enumeration order.
-Earlier dotted attributes run before them; later dotted attributes run after
-them. Repeated targets are preserved and run sequentially. For example:
-
-```html
-<button
-    click-query="$document #preview"
-    click.$record="before"
-    click='{"$record": "inside", "$finish": "next"}'
-    click.$record="after">Run</button>
-```
-
-Both forms use the existing assignment handlers, including value rotation.
-Arrays retain their existing rotation behavior. An empty prefix remains an
-initialization marker. Object keys retain their casing. Prefix JSON must be
-valid JSON; malformed object JSON throws during parsing.
-
----
-
-## Assignment Targets
-
-The name after the dot determines what is written.
-
-| Assignment | Behavior |
-| ---------- | -------- |
-| `prefix.value` | Uses `setValue()` when available so bound modules receive an `input` event, otherwise sets `.value` |
-| `prefix.style` | Applies `property:value` declarations, removing the previous declaration when rotating |
-| `prefix.class` | Adds and removes class names, supporting multiple classes per value |
-| `prefix.insertAdjacentHTML` | Inserts the source value at the given position, integrating with CoCreate rich text when inside `[contenteditable]` |
-| `prefix.insertAdjacentText` | Same as above, as plain text |
-| `prefix.<property>` | Any existing DOM property, for example `hidden`, `readonly`, `disabled`, `checked`, `textContent` |
-| `prefix.$<member>` | Always targets a JavaScript property: invokes an existing function or assigns the resolved value, creating the property if needed; use `focus.$focus="$undefined"` for an optional argument |
-| `prefix.<attribute>` | Any attribute when no matching property exists, for example `click.data-state` or `click.aria-expanded` |
-
-Property and method names in dot bindings are matched without case sensitivity,
-including inherited members: `click.textcontent` resolves to `textContent`, and
-`click.$custommethod` resolves to `customMethod`. Members must have unique names
-ignoring case; ambiguous bindings throw a `TypeError`. A leading `$` always
-selects a JavaScript property: existing functions are called, other members are
-assigned, and missing members are created using the name after `$`. Ordinary
-bindings with no matching property continue to write an HTML attribute.
-
-Valid positions for the insert assignments are `beforebegin`, `afterbegin`, `beforeend`, and `afterend`.
-
-```html
-<button click-query="#box" click.aria-expanded="true,false">Expand</button>
-```
-
----
-
-## Value Semantics
-
-### Static values
-
-```html
-<button click-query="#status" click.textContent="Saved">Save</button>
-```
-
-### Dynamic values
-
-`$value` resolves to the source element's current value at trigger time.
-
-```html
-<select change-query="#preview" change.textContent="$value">
-	<option>One</option>
-	<option>Two</option>
-</select>
-```
-
-### Rotation
-
-Comma separated values rotate on each trigger. The engine reads the target's current value, finds its position in the list, and applies the next entry, wrapping at the end.
-
-```html
-<button click-query="#panel" click.data-state="open,half,closed"></button>
-```
-
-Sequence: `open` → `half` → `closed` → `open`.
-
----
-
-## Targeting Elements
-
-`-query` accepts standard CSS selectors, comma separated selector lists, and relational operators. When omitted, the source element is its own target.
-
-| Operator | Resolves To |
-| -------- | ----------- |
-| `$document` | The owning document |
-| `$parent` | The parent element |
-| `$next` | The next element sibling |
-| `$previous` | The previous element sibling |
-| `$closest <selector>` | Nearest matching ancestor |
-| `$frame` | The frame element of the current document |
-| `$top` | The top-level document |
-
-Operators compose with ordinary selectors, and a trailing `[]` selects **all** matches instead of the first.
-
-```html
-<span click-query="$closest .card .title[]" click.contentEditable="true"></span>
-```
-
-Selectors also support media suffixes, so a binding can be limited to a viewport range:
-
-```html
-<div click-query="#menu@xs@sm" click.hidden=""></div>
-```
-
-Available ranges are `xs`, `sm`, `md`, `lg`, and `xl`.
-
----
-
-## Options Reference
-
-| Option | Description |
-| ------ | ----------- |
-| `prefix-query` | Selector resolving the target elements |
-| `prefix-element` | Selector resolving the element to move, or the value source for HTML/text insertion |
-| `prefix-value` | Evaluated content for HTML/text insertion; takes precedence over `prefix-element` |
-| `prefix-selector` | Selector observed by `observe`, keeping `-query` free for targets |
-| `prefix-group` | Links elements so activating one deactivates its peers |
-| `prefix-events` | Comma separated DOM events replacing the prefix defaults |
-| `prefix-once` | Runs the binding a single time |
-| `prefix-set-timeout` | Delay in milliseconds before running |
-| `prefix-set-interval` | Repeat interval in milliseconds, `0` clears it |
-| `prefix-on` | Waits for the named document event before running |
-| `prefix-prevent-default` | Calls `preventDefault()` |
-| `prefix-stop-propagation` | Calls `stopPropagation()` |
-| `prefix-stop-immediate-propagation` | Calls `stopImmediatePropagation()` |
-| `prefix-types` | Mutation types observed by `observe` |
-| `prefix-attribute-filter` | Attribute names observed by `observe` |
-| `prefix-root` | Root element selector for `intersection` |
-| `prefix-root-margin` | Root margin for `intersection` |
-| `prefix-threshold` | JSON array of thresholds for `intersection` |
-| `prefix-trigger` | `visible`, `not-visible`, or `both` for `intersection` |
-| `<event>-bubbles` | Listener option, named after the DOM event |
-| `<event>-cancelable` | Listener option, named after the DOM event |
-| `<event>-composed` | Listener option, named after the DOM event |
-
-The module also writes status attributes you can bind against: `prefix-is-visible` during intersection changes and `prefix-if-value` carrying the observed width during resizes.
-
-HTML/text insertion reads `prefix-value` when present (including an empty string), otherwise the first `prefix-element` match's `getValue()`, otherwise the event source's `getValue()`. A missing explicit source inserts nothing. These options do not change the separate `prefix.value` action.
-
-```html
-<input
-    type="checkbox"
-    input-query="$this:checked $closest form #selected-skills"
-    input-value="$query($this:checked $parent $next).getValue()"
-    input.insertAdjacentHTML="beforeend" />
-```
-
-`prefix.insertAdjacentElement` moves the first element matched by `prefix-element` to the requested position on the `prefix-query` target. Unlike the HTML/text variants, it passes the element itself rather than reading its value:
-
-```html
-<button
-	click-query="$document #preview-container"
-	click.insertAdjacentElement="beforeend"
-	click-element="$document #preview">
-	Show preview
-</button>
-```
-
----
+Positions are beforebegin, afterbegin, beforeend and afterend.
 
 ## Observers
 
-### Mutation
-
-Use `-selector` for what to watch and `-query` for what to update.
+Mutation observation retains prefix-selector as its matching condition. It is independent of the operation destination. The current mutation observer also accepts query as a fallback selector when selector is absent.
 
 ```html
-<div
-	observe-selector=".message"
-	observe.scroll-to="bottom"></div>
+<div observe-selector=".message" observe-types="addedNodes"
+     observe-query="#status" observe.$textContent="New message"></div>
+<div intersection-once="intersection" intersection-trigger="visible"
+     intersection.class="visible"></div>
+<div resize-query="$parent" resize.data-width="$width"></div>
 ```
 
-Watch attributes instead of insertions:
+Observer options include types, attribute-filter, root, root-margin, threshold and trigger. Intersection writes prefix-is-visible; resize writes prefix-if-value. Reverse target selection currently applies to native DOM subscriptions, not specialized observers.
+
+## Timing, groups and Actions
+
+| Option | Responsibility |
+| --- | --- |
+| `prefix-group` | Group declarations for activation and peer deactivation |
+| `prefix-set-timeout` | Delay before execution in milliseconds |
+| `prefix-set-interval` | Repeat execution in milliseconds |
+| `prefix-prevent-default` | Prevent the native event default |
+| `prefix-stop-propagation` | Stop native propagation |
+| `prefix-stop-immediate-propagation` | Stop immediate native propagation |
+
+Every registered prefix is available to CoCreate Actions. Runs dispatch prefixEnd on completion. Declarations are discovered on initialization and DOM mutations; removal or replacement cleans up their subscriptions.
 
 ```html
-<div
-	observe-selector="#editor"
-	observe-attribute-filter="data-state"
-	observe-query="#indicator"
-	observe.textContent="changed"></div>
+<button actions="click(#panel)" click="" click.hidden="true,false">Toggle</button>
 ```
 
-### Intersection
+For programmatic registration use events.init(prefix, eventNames).
 
-```html
-<img
-	intersection
-	intersection-threshold="[0.25]"
-	intersection-trigger="visible"
-	intersection-once
-	intersection.class="fade-in" />
-```
+## Rewrite validation
 
-### Resize
+This branch implements the revised declaration grammar. Integrated browser, Evaluate, Utils, Actions, Observer and component regression validation is pending. In particular, verify reverse-target value resolution, payload expressions, one-time observer cleanup, asynchronous ordering and boolean attribute semantics before promotion.
 
-```html
-<div resize resize-query="$parent" resize.data-width="$width"></div>
-```
-
-The observed width, including its `px` unit, is available as `$width` and can
-be embedded in assignments:
-
-```html
-<aside
-    resize
-    resize-query="#page-topbar, .main-content"
-    resize.style="margin-right:$width"></aside>
-```
-
----
-
-## Groups
-
-Elements sharing a `-group` value act as a single unit. When one is triggered it applies its assignments, while every other member is deactivated and has its assignments cleared. This produces tab bars, accordions, and radio groups without JavaScript.
-
-```html
-<nav>
-	<button selected-group="tabs" selected-query="#tab-1" selected.hidden="false" class="tab">One</button>
-	<button selected-group="tabs" selected-query="#tab-2" selected.hidden="false" class="tab">Two</button>
-</nav>
-
-<section id="tab-1">First</section>
-<section id="tab-2" hidden>Second</section>
-```
-
----
-
-## Custom Events
-
-Declare an application specific prefix with `event-name`. Multiple names are comma separated, and the prefix becomes available to markup and to the Actions pipeline.
-
-```html
-<div event-name="publish, archive"></div>
-
-<button publish-query="#doc" publish.data-status="published">Publish</button>
-```
-
-Dispatch it from JavaScript or from an action chain:
-
-```javascript
-import events from "@cocreate/events";
-
-events.init("publish", ["click"]);
-```
-
----
-
-## Actions Integration
-
-Every prefix is registered with `@cocreate/actions`, so bindings participate in sequenced action chains and can be invoked by name.
-
-```html
-<button actions="save, click">Save and continue</button>
-```
-
-When an element's `actions` attribute already includes the prefix, the direct DOM listener stands down and the action chain drives the binding, preventing duplicate execution.
-
-Each run dispatches a `prefixEnd` event on the element, which is how the action pipeline knows the binding has completed and the next action may start.
-
-Actions may also pass a selector as a parameter, which is used when the element has no `-query`:
-
-```html
-<button actions="click(#panel)"></button>
-```
-
----
-
-## Behavior Notes
-
-* An element is only initialized if it declares the bare prefix, `-query`, or `-group`. An element carrying assignments alone is not bound.
-* Rotation compares the target's current value as a string. Boolean DOM properties such as `hidden` and `readonly` report real booleans, so prefer explicit two-value rotations or attribute assignments when precise toggling matters.
-* `hover` defers its revert until the pointer actually leaves the target, so bindings do not flicker while the cursor remains over the element.
-* Assignments are applied in attribute order, allowing a single event to compose several changes on the same target.
-* Dynamically inserted markup is initialized automatically, so templates and rendered lists behave the same as static markup.
-
----
+--- 
 
 ## Announcements
 
