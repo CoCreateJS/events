@@ -14,7 +14,9 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 const fixtures = path.join(root, "test/fixtures/v7");
 const archiveTest = await readFile(path.join(fixtures, "isolated.html"), "utf8");
 const engineSource = await readFile(path.join(root, "src/client-engine.js"), "utf8");
-const engineInline = engineSource.replace("export function", "function");
+const engineInline = engineSource
+    .replace(/^import \{ on, off \} from "\.\/core\.js";\r?\n/, "const on = () => {}; const off = () => {};\n")
+    .replace("export function", "function");
 const chromiumRoot = path.join(process.env.HOME || "/home/ubuntu", ".cache/ms-playwright");
 const browserPath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE ||
     readdirSync(chromiumRoot).filter(name => /^chromium-\d+$/.test(name))
@@ -96,7 +98,7 @@ try {
         const page = await browser.newPage();
         await page.goto(serverUrl);
         await page.setContent(`<!doctype html><div id="editor-root" editor="dom"><p id="editor-target">hello</p></div>
-            <button id="insert" event-name="click" click-query="#editor-target" click.insertAdjacentText="beforeend" click-value=" world"></button>`);
+            <button id="insert" event-name="click" click-query="$document #editor-target" click.insertAdjacentText="beforeend" click-value=" world"></button>`);
         const editorErrors = [];
         page.on("console", message => { if (message.type() === "error") editorErrors.push("console: " + message.text()); });
         page.on("pageerror", error => editorErrors.push(error.message));
