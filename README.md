@@ -45,7 +45,7 @@ The known operation discovery targets are class, src, href, value, hidden, disab
 
 ```html
 <button click.class="active">Activate</button>
-<button click-query="#panel" click.hidden="true,false">Toggle</button>
+<button click-query="$document #panel" click.hidden="true,false">Toggle</button>
 <button click="" click.$customMethod="true">Run</button>
 <div id="panel">Panel</div>
 ```
@@ -57,15 +57,15 @@ Ordinary dot operations write HTML attributes, including when a JavaScript prope
 A leading dollar sign explicitly selects a JavaScript member. Existing functions are invoked; other members are assigned. Nested members such as `click.$style.color` are supported. Existing member names are resolved without case sensitivity. Use `$value` as an operation member to access component value handling when available.
 
 ```html
-<button click-query="#preview" click.$textContent="Saved">Save</button>
-<input input-query="#preview" input.$textContent="$value">
+<button click-query="$document #preview" click.$textContent="Saved">Save</button>
+<input input-query="$document #preview" input.$textContent="$value">
 <span id="preview"></span>
 ```
 
 Comma-separated values rotate against the current value. A bare prefix can also contain a JSON object of operations, whose values are evaluated in declaration order.
 
 ```html
-<button click-query="#preview"
+<button click-query="$document #preview"
         click='{"class":"active","$textContent":"Saved"}'>Save</button>
 ```
 
@@ -96,22 +96,22 @@ Without a query, operations apply to the declaration owner. Without a target, DO
 
 ```html
 <input id="name">
-<span input-target="#name" input.$textContent="$value"></span>
-<div event="preview" preview-on="input" preview-target="#name"
-     preview-query="#message" preview.$textContent="$value"></div>
+<span input-target="$document #name" input.$textContent="$value"></span>
+<div event="preview" preview-on="input" preview-target="$document #name"
+     preview-query="$document #message" preview.$textContent="$value"></div>
 <div id="message"></div>
 ```
 
-Queries use CoCreate Utils queryElements, including relational selectors such as $parent, $next, $closest and $document.
+Queries use CoCreate Utils `queryElements`. CSS selectors are relative to the declaration context; use `$document` for document-scoped destinations or event sources, and relational selectors such as `$parent`, `$next` and `$closest` for nearby elements. Observer `prefix-selector` remains a matching criterion, not a contextual query.
 
 ### Insertion
 
 Use explicit JavaScript operation names for adjacent insertion. HTML and text insertion use prefix-value when present, otherwise the selected prefix-element value or event source value. A missing explicit element skips insertion.
 
 ```html
-<button click-query="#output" click-element="#content"
+<button click-query="$document #output" click-element="$document #content"
         click.$insertAdjacentHTML="beforeend">Insert</button>
-<button click-query="#output" click-element="#content"
+<button click-query="$document #output" click-element="$document #content"
         click.$insertAdjacentElement="beforeend">Move</button>
 ```
 
@@ -123,7 +123,7 @@ Mutation observation retains prefix-selector as its matching condition. It is in
 
 ```html
 <div observe-selector=".message" observe-types="addedNodes"
-     observe-query="#status" observe.$textContent="New message"></div>
+     observe-query="$document #status" observe.$textContent="New message"></div>
 <div intersection-once="intersection" intersection-trigger="visible"
      intersection.class="visible"></div>
 <div resize-query="$parent" resize.data-width="$width"></div>
