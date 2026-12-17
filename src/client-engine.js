@@ -44,8 +44,8 @@ export function createEngine(root = document, deps = {}) {
   if(key==='style'){const old=values.find(v=>el.getAttribute('style')?.replace(/\s/g,'').includes(v.replace(/\s/g,'')))||'';if(old)el.style.removeProperty(old.split(':')[0].trim());const value=next(values,old,deactivate);if(value)for(const s of value.split(';')){const i=s.indexOf(':');if(i>0)el.style.setProperty(s.slice(0,i).trim(),s.slice(i+1).trim());}return;}
   if(key==='value'&&el.setValue){const old=el.getValue();const write=v=>el.setValue(next(values,v,deactivate),el===source&&['input','change'].includes(prefix)?true:undefined);return old?.then?old.then(write):write(old);}
   let target=el;const explicit=key.startsWith('$');if(explicit){const parts=key.slice(1).split('.');key=parts.pop();for(const part of parts){target=target[property(target,part)];if(target==null)return;}}
-  const actual=property(target,key);
-  if(key!=='type'&&(explicit||actual in target)){const old=target[actual];const value=next(values,old,deactivate);if(typeof old==='function'){if(explicit||value!==false&&value!=='false')old.call(target,value);}else target[actual]=value;}else el.setAttribute(key,next(values,el.getAttribute(key),deactivate));
+  const actual=explicit?property(target,key):key;
+  if(explicit){const old=target[actual];const value=next(values,old,deactivate);if(typeof old==='function'){return old.call(target,value);}else target[actual]=value;}else el.setAttribute(key,next(values,el.getAttribute(key),deactivate));
  }
  function applyEntries(target,source,eventRoot,prefix,plan,op,rawValue){
   const [rawKey]=op;
