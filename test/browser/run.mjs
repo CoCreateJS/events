@@ -78,7 +78,7 @@ try {
     browser = await chromium.launch({ executablePath: browserPath, headless: true,
         args: ["--no-sandbox", "--disable-dev-shm-usage"] });
 
-    // The archive's 50 pre-existing cases run unchanged against the isolated V7 engine.
+    // The 50 migrated regression cases run against the current isolated rewrite engine.
     {
         const page = await browser.newPage();
         const inline = archiveTest.replace("import {createEngine} from './engine.mjs';", () => engineInline);
@@ -98,7 +98,7 @@ try {
         const page = await browser.newPage();
         await page.goto(serverUrl);
         await page.setContent(`<!doctype html><div id="editor-root" editor="dom"><p id="editor-target">hello</p></div>
-            <button id="insert" event-name="click" click-query="$document #editor-target" click.insertAdjacentText="beforeend" click-value=" world"></button>`);
+            <button id="insert" event="click" click-query="$document #editor-target" click.$insertAdjacentText="beforeend" click-value=" world"></button>`);
         const editorErrors = [];
         page.on("console", message => { if (message.type() === "error") editorErrors.push("console: " + message.text()); });
         page.on("pageerror", error => editorErrors.push(error.message));
@@ -113,7 +113,7 @@ try {
             document.querySelector("#insert").click();
             await new Promise(resolve => setTimeout(resolve, 100));
             return { details: Array.isArray(details), detailFound: !!detail, insertionPoint: detail?.getInsertionPoint?.("beforeend")?.offset,
-                rootUpdate: typeof root.editor?.updateText, plan: window.CoCreateEventsUnderTest.elements.get(document.querySelector("#insert")), targetText: target.textContent, sourceEvents: window.__sourceEvents, eventName: document.querySelector("#insert").getAttribute("event-name"), value: document.querySelector("#insert").getAttribute("click-value"), api: typeof window.CoCreate.editor.getStoredEditorDetails };
+                rootUpdate: typeof root.editor?.updateText, plan: window.CoCreateEventsUnderTest.elements.get(document.querySelector("#insert")), targetText: target.textContent, sourceEvents: window.__sourceEvents, eventName: document.querySelector("#insert").getAttribute("event"), value: document.querySelector("#insert").getAttribute("click-value"), api: typeof window.CoCreate.editor.getStoredEditorDetails };
         });
         result.errors = editorErrors;
         console.log("editor", JSON.stringify(result));
@@ -122,16 +122,16 @@ try {
         await page.close();
     }
 
-    // Compatibility regressions: per-element event override/update and legacy methods.
+    // Regression coverage: per-element event override/update and public methods.
     {
         const page = await browser.newPage();
-        await page.setContent("<!doctype html><button id='override' event-name='ping' ping-events='ping' ping ping.title='one,two'></button><button id='manual' event-name='manual' manual manual.title='first,second'></button>");
+        await page.setContent("<!doctype html><button id='override' event='ping' ping-on='ping' ping ping.title='one,two'></button><button id='manual' event='manual' manual manual.title='first,second'></button>");
         await page.addScriptTag({ content: `${engineInline}\nwindow.engine=createEngine(document,{actions:{init(){}}});` });
         const result = await page.evaluate(async () => {
             const engine = window.engine, override = document.querySelector("#override"), manual = document.querySelector("#manual");
             override.click(); const ignored = override.title;
             override.dispatchEvent(new Event("ping")); const first = override.title;
-            override.setAttribute("ping-events", "keydown"); await new Promise(resolve => setTimeout(resolve, 0));
+            override.setAttribute("ping-on", "keydown"); await new Promise(resolve => setTimeout(resolve, 0));
             override.dispatchEvent(new Event("ping")); const staleIgnored = override.title;
             override.dispatchEvent(new Event("keydown")); const second = override.title;
             engine.setValue(manual, manual, manual, "manual", []); const direct = manual.title;
@@ -153,7 +153,7 @@ try {
           <button id="action" actions="click" click click.title="action-ran"></button>
           <button id="ast" click='{"title":"$this.id"}'></button>
           <div id="observed" observe-selector=".v7-observe-target" observe observe.title="observed"></div>
-          <input id="element-prototype" change.value="through-prototype">`);
+          <input id="element-prototype" change.$value="through-prototype">`);
         await page.addScriptTag({ content: rewrittenBundle });
         await page.evaluate(() => {
             document.querySelector("#direct").click();
