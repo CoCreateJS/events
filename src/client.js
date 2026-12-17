@@ -85,6 +85,6 @@ if (typeof globalThis !== "undefined") {
 
 export default CoCreateEvents;
 
-/** @name event-name @kind attribute @environment client */
+/** @name event @kind attribute @environment client */
 /** @name style @kind attribute @environment client */
 /** @name type @kind attribute @environment client */
