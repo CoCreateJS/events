@@ -1,7 +1,6 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import MiniCssExtractPlugin from "mini-css-extract-plugin";
-import { EsbuildPlugin } from "esbuild-loader";
 import { FileUploader } from "@cocreate/webpack";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -48,12 +47,6 @@ export default async (env, argv) => {
 		},
 		optimization: {
 			minimize: isProduction,
-			minimizer: [
-				new EsbuildPlugin({
-					target: "es2017",
-					css: true
-				})
-			],
 			splitChunks: {
 				cacheGroups: {
 					defaultVendors: false
