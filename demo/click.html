@@ -15,12 +15,12 @@ button, input, textarea { font: inherit; margin: .25rem; }
 <p><a href="index.html">Events demos</a></p>
 <h1>Click operations</h1>
 <button click.class="active,inactive">Rotate class</button>
-<button click-query="#card" click.style="background:tomato,background:seagreen">Rotate style</button>
-<button click-query="#card" click.aria-expanded="true,false">Rotate ARIA attribute</button>
-<button click-query="#card" click.$textContent="Saved">Set text property</button>
-<button click-query="#card" click='{"class":"active","$textContent":"Object operation"}'>Object declaration</button>
+<button click-query="$document #card" click.style="background:tomato,background:seagreen">Rotate style</button>
+<button click-query="$document #card" click.aria-expanded="true,false">Rotate ARIA attribute</button>
+<button click-query="$document #card" click.$textContent="Saved">Set text property</button>
+<button click-query="$document #card" click='{"class":"active","$textContent":"Object operation"}'>Object declaration</button>
 <p id="card">Card</p>
-<button click-query="#field" click.disabled="true,false">Toggle disabled</button>
+<button click-query="$document #field" click.disabled="true,false">Toggle disabled</button>
 <input id="field" value="Editable">
 <script src="../dist/CoCreate-events.min.js"></script>
 </body>

@@ -16,11 +16,11 @@ button, input, textarea { font: inherit; margin: .25rem; }
 <h1>Declarative events</h1>
 <nav><a href="click.html">Click</a> · <a href="hover.html">Hover</a> · <a href="selected.html">Groups</a> · <a href="observer.html">Observers</a> · <a href="set-value.html">Values</a></nav>
 <h2>Toggle</h2>
-<button toggle-query="#panel" toggle.hidden="true,false">Toggle panel</button>
+<button toggle-query="$document #panel" toggle.hidden="true,false">Toggle panel</button>
 <p id="panel">Panel content</p>
 <h2>Custom prefix and once</h2>
-<button event="preview" preview-on="click" preview-query="#status" preview.$textContent="Previewed">Preview</button>
-<button event="initialize" initialize-once="click" initialize-query="#status" initialize.$textContent="Initialized once">Initialize once</button>
+<button event="preview" preview-on="click" preview-query="$document #status" preview.$textContent="Previewed">Preview</button>
+<button event="initialize" initialize-once="click" initialize-query="$document #status" initialize.$textContent="Initialized once">Initialize once</button>
 <p id="status" aria-live="polite">Ready</p>
 <h2>Shared events</h2>
 <button id="emit">Emit demo.ready</button>

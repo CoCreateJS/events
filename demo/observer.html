@@ -14,13 +14,13 @@ button, input, textarea { font: inherit; margin: .25rem; }
 <body>
 <p><a href="index.html">Events demos</a></p>
 <h1>Observer subscriptions</h1>
-<button click-query="#watched" click.class="active,inactive">Change observed class</button>
+<button click-query="$document #watched" click.class="active,inactive">Change observed class</button>
 <p id="watched">Observed element</p>
 <p observe-selector="#watched" observe-types="attributes" observe-attribute-filter="class" observe.$textContent="Class changed">Waiting for change</p>
 <p event="first" first-once="observer" first-selector="#watched" first-types="attributes" first-attribute-filter="class" first.$textContent="First change received">Waiting for first change</p>
 <div style="height:110vh">Scroll to intersection example</div>
 <p intersection-once="intersection" intersection-trigger="visible" intersection.class="active">Intersection target</p>
-<div resize="" resize-query="#width" resize.$textContent="$width" style="resize:both;overflow:auto;border:1px solid;width:200px">Resize this box</div>
+<div resize="" resize-query="$document #width" resize.$textContent="$width" style="resize:both;overflow:auto;border:1px solid;width:200px">Resize this box</div>
 <p id="width">Width</p>
 <script src="../dist/CoCreate-events.min.js"></script>
 </body>

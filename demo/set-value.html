@@ -14,14 +14,14 @@ button, input, textarea { font: inherit; margin: .25rem; }
 <body>
 <p><a href="index.html">Events demos</a></p>
 <h1>Value and reverse targeting</h1>
-<label>Forward binding <input input-query="#copy" input.$value="$value"></label>
+<label>Forward binding <input input-query="$document #copy" input.$value="$value"></label>
 <input id="copy" readonly>
 <label>Reverse binding <input id="name"></label>
-<p input-target="#name" input.$textContent="$value"></p>
-<p event="preview" preview-on="input" preview-target="#name" preview-query="#message" preview.$textContent="$value"></p>
+<p input-target="$document #name" input.$textContent="$value"></p>
+<p event="preview" preview-on="input" preview-target="$document #name" preview-query="$document #message" preview.$textContent="$value"></p>
 <p id="message"></p>
 <textarea id="content">Example text</textarea>
-<button click-query="#output" click-element="#content" click.$insertAdjacentText="beforeend">Append text</button>
+<button click-query="$document #output" click-element="$document #content" click.$insertAdjacentText="beforeend">Append text</button>
 <div id="output"></div>
 <script src="../dist/CoCreate-events.min.js"></script>
 </body>
