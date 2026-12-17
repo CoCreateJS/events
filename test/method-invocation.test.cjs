@@ -494,3 +494,15 @@ test("a changed checkbox state propagates after a previous input event", () => {
     input({ currentTarget: source, type: "input", detail: { skip: true } });
     assert.deepEqual(states, [true, false]);
 });
+
+test("ordinary and explicit bindings distinguish an attribute from a same-named property", async () => {
+    const target = { textContent: "original" };
+    const ordinary = bindingSource("click.textcontent", "attribute");
+    await context.CoCreateEvents.setValue(ordinary, ordinary, target, "click");
+    assert.equal(target.textContent, "original");
+    assert.equal(target.getAttribute("textcontent"), "attribute");
+    const source = bindingSource("click.$textcontent", "property");
+    await context.CoCreateEvents.setValue(source, source, target, "click");
+    assert.equal(target.textContent, "property");
+    assert.equal(target.getAttribute("textcontent"), "attribute");
+});
