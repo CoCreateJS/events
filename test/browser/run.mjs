@@ -187,6 +187,55 @@ try {
         await page.close();
     }
 
+
+    // Rewrite-specific contracts with actual bundled dependencies.
+    {
+        const page = await browser.newPage();
+        await page.setContent(`<!doctype html>
+          <input id="source">
+          <p id="reverse" input-target="$document #source" input.$textContent="$value"></p>
+          <button id="once" event="ready" ready-once="fixture.ready" ready.title="first,second"></button>
+          <button id="ordinary" click.textcontent="attribute"></button>
+          <button id="explicit" click="" click.$textContent="property"></button>
+          <button id="boolean" click.disabled="true,false"></button>
+          <button id="trigger" click-query="$document #destination" click.$textContent="updated"></button>
+          <p id="destination"></p>`);
+        await page.addScriptTag({ content: rewrittenBundle });
+        await page.evaluate(async () => {
+            const source = document.querySelector("#source");
+            source.value = "reverse value";
+            source.dispatchEvent(new Event("input", { bubbles: true }));
+            document.querySelector("#ordinary").click();
+            document.querySelector("#explicit").click();
+            document.querySelector("#trigger").click();
+            document.querySelector("#boolean").click();
+            await window.CoCreate.emit("fixture.ready", { await: true });
+            await window.CoCreate.emit("fixture.ready", { await: true });
+        });
+        await page.waitForFunction(() =>
+            document.querySelector("#reverse").textContent === "reverse value" &&
+            document.querySelector("#once").title === "first" &&
+            document.querySelector("#explicit").textContent === "property" &&
+            document.querySelector("#destination").textContent === "updated" &&
+            document.querySelector("#boolean").disabled);
+        const result = await page.evaluate(async () => {
+            const ordinary = document.querySelector("#ordinary");
+            const once = document.querySelector("#once");
+            once.remove();
+            await new Promise(resolve => setTimeout(resolve, 0));
+            await window.CoCreate.emit("fixture.ready", { await: true });
+            return {
+                undiscovered: ordinary.getAttribute("textcontent") === null,
+                propertyIndependent: document.querySelector("#explicit").getAttribute("textcontent") === null,
+                once: once.title,
+                removed: !window.CoCreateEventsUnderTest.elements.has(once)
+            };
+        });
+        assert.deepEqual(result, { undiscovered: true, propertyIndependent: true, once: "first", removed: true });
+        summary.integration.rewriteContracts = result;
+        await page.close();
+    }
+
     // Same synchronous markup, class rotation, correctness check, and removal cycle
     // for original dev and V7. Alternate implementation order each repetition.
     for (const size of [100, 1000, 10000]) {
