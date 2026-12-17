@@ -37,7 +37,7 @@ const CoCreateEvents = {
     knownTargets: [
         "class", "src", "href", "value", "hidden", "disabled", "checked",
         "selected", "aria-expanded", "aria-hidden", "aria-pressed",
-        "aria-current", "textContent", "innerHTML", "save"
+        "aria-current", "save"
     ],
     init(prefix, events) {
         if (prefix) return this.initPrefix(prefix, events);
