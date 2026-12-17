@@ -42,7 +42,7 @@ export function createEngine(root = document, deps = {}) {
   const values=Array.isArray(raw)?raw:typeof raw==='string'?raw.split(',').map(x=>x.trim()):[raw];
   if(key==='class'){const old=values.find(v=>v.split(' ').every(c=>el.classList.contains(c)))||'';const value=next(values,old,deactivate);if(old)el.classList.remove(...old.split(' '));if(value)el.classList.add(...value.split(' '));return;}
   if(key==='style'){const old=values.find(v=>el.getAttribute('style')?.replace(/\s/g,'').includes(v.replace(/\s/g,'')))||'';if(old)el.style.removeProperty(old.split(':')[0].trim());const value=next(values,old,deactivate);if(value)for(const s of value.split(';')){const i=s.indexOf(':');if(i>0)el.style.setProperty(s.slice(0,i).trim(),s.slice(i+1).trim());}return;}
-  if(key==='value'&&el.setValue){const old=el.getValue();const write=v=>el.setValue(next(values,v,deactivate),el===source&&['input','change'].includes(prefix)?true:undefined);return old?.then?old.then(write):write(old);}
+  if(key.toLowerCase()==='$value'&&el.setValue){const old=el.getValue();const write=v=>el.setValue(next(values,v,deactivate),el===source&&['input','change'].includes(prefix)?true:undefined);return old?.then?old.then(write):write(old);}
   let target=el;const explicit=key.startsWith('$');if(explicit){const parts=key.slice(1).split('.');key=parts.pop();for(const part of parts){target=target[property(target,part)];if(target==null)return;}}
   const actual=explicit?property(target,key):key;
   if(explicit){const old=target[actual];const value=next(values,old,deactivate);if(typeof old==='function'){return old.call(target,value);}else target[actual]=value;}else el.setAttribute(key,next(values,el.getAttribute(key),deactivate));
@@ -54,12 +54,12 @@ export function createEngine(root = document, deps = {}) {
   for(const [key,item] of entries){
    const lower=key.toLowerCase();
    let result;
-   if(lower==='insertadjacenthtml'||lower==='insertadjacenttext'){
+   if(lower==='$insertadjacenthtml'||lower==='$insertadjacenttext'){
     const method=lower.endsWith('html')?'insertAdjacentHTML':'insertAdjacentText';
     const selected=plan.options.value??(plan.options.element?query(source,plan.options.element,prefix)[0]?.getValue?.():source.getValue?.())??source.value??'';
     const insertContent=content=>insert(target,method,String(item).toLowerCase(),content??'');
     result=selected?.then?selected.then(insertContent):insertContent(selected);
-   }else if(lower==='insertadjacentelement'){
+   }else if(lower==='$insertadjacentelement'){
     const element=plan.options.element?query(source,plan.options.element,prefix)[0]:null;
     if(element)result=target.insertAdjacentElement(item,element);
    }else result=apply(target,key,staticValues.get(op)??item,source!==eventRoot,source,prefix);
