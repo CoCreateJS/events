@@ -20,8 +20,7 @@
   "scripts": {
     "start": "webpack --config webpack.config.js",
     "build": "webpack --mode=production --config webpack.config.js",
-    "dev": "webpack --config webpack.config.js --watch",
-    "test:browser": "node test/browser/run.mjs"
+    "dev": "webpack --config webpack.config.js --watch"
   },
   "repository": {
     "type": "git",
@@ -61,8 +60,7 @@
     "@cocreate/utils": "^3.1.1"
   },
   "devDependencies": {
-    "@cocreate/webpack": "^3.0.2",
-    "playwright-core": "^1.64.1"
+    "@cocreate/webpack": "^3.0.2"
   },
   "allowScripts": {
     "@cocreate/actions@1.21.4": true,
