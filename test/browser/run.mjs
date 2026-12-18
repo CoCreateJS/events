@@ -130,11 +130,14 @@ try {
         const result = await page.evaluate(async () => {
             const engine = window.engine, override = document.querySelector("#override"), manual = document.querySelector("#manual");
             override.click(); const ignored = override.title;
-            override.dispatchEvent(new Event("ping")); const first = override.title;
+            const end = element => new Promise(resolve => element.addEventListener("pingEnd", resolve, { once: true }));
+            let completed = end(override);
+            override.dispatchEvent(new Event("ping")); await completed; const first = override.title;
             override.setAttribute("ping-on", "keydown"); await new Promise(resolve => setTimeout(resolve, 0));
             override.dispatchEvent(new Event("ping")); const staleIgnored = override.title;
-            override.dispatchEvent(new Event("keydown")); const second = override.title;
-            engine.setValue(manual, manual, manual, "manual", []); const direct = manual.title;
+            completed = end(override);
+            override.dispatchEvent(new Event("keydown")); await completed; const second = override.title;
+            await engine.setValue(manual, manual, manual, "manual", []); const direct = manual.title;
             const next = engine.__getNextValue(["a", "b"], "a", false);
             const hasMap = engine.elements instanceof Map && engine.elements.has(manual);
             return { ignored, first, staleIgnored, second, direct, next, hasMap };
@@ -153,7 +156,7 @@ try {
           <button id="action" actions="click" click click.title="action-ran"></button>
           <button id="ast" click='{"title":"$this.id"}'></button>
           <div id="observed" observe-selector=".v7-observe-target" observe observe.title="observed"></div>
-          <input id="element-prototype" change.$value="through-prototype">`);
+          <input id="element-prototype" change change.$value="through-prototype">`);
         await page.addScriptTag({ content: rewrittenBundle });
         await page.evaluate(() => {
             document.querySelector("#direct").click();
@@ -168,7 +171,7 @@ try {
             document.querySelector("#ast").title === "ast" &&
             document.querySelector("#element-prototype").value === "through-prototype" &&
             document.querySelector("#observed").title === "observed", { timeout: 10000 });
-        summary.integration = await page.evaluate(() => ({
+        summary.integration.client = await page.evaluate(() => ({
             direct: document.querySelector("#direct").title,
             action: document.querySelector("#action").title,
             evaluate: document.querySelector("#ast").title,
@@ -178,12 +181,12 @@ try {
                 "_initIntersectionObserver", "__updateElements", "setValue", "__getNextValue"].filter(key =>
                 typeof window.CoCreateEventsUnderTest[key] === "function")
         }));
-        assert.equal(summary.integration.direct, "direct");
-        assert.equal(summary.integration.action, "action-ran");
-        assert.equal(summary.integration.evaluate, "ast");
-        assert.equal(summary.integration.elementPrototype, "through-prototype");
-        assert.equal(summary.integration.observer, "observed");
-        assert.equal(summary.integration.exposedMethods.length, 9);
+        assert.equal(summary.integration.client.direct, "direct");
+        assert.equal(summary.integration.client.action, "action-ran");
+        assert.equal(summary.integration.client.evaluate, "ast");
+        assert.equal(summary.integration.client.elementPrototype, "through-prototype");
+        assert.equal(summary.integration.client.observer, "observed");
+        assert.equal(summary.integration.client.exposedMethods.length, 9);
         await page.close();
     }
 
@@ -236,8 +239,7 @@ try {
         await page.close();
     }
 
-    // Same synchronous markup, class rotation, correctness check, and removal cycle
-    // for original dev and V7. Alternate implementation order each repetition.
+    // Historical comparison against the archived Dev fixture. Alternate order each repetition.
     for (const size of [100, 1000, 10000]) {
         const rounds = [];
         for (let round = 0; round < 5; round++) {
