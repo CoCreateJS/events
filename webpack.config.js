@@ -9,7 +9,7 @@ export default async (env, argv) => {
 	const isProduction = argv && argv.mode === "production";
 	const config = {
 		entry: {
-			"CoCreate-events": "./src/index.js"
+			"CoCreate-events": "./src/client.js"
 		},
 		output: {
 			path: path.resolve(__dirname, "dist"),
