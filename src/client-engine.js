@@ -7,7 +7,7 @@ export function createEngine(root = document, deps = {}) {
  const staticValues = new WeakMap();
  const custom = new Map();
  
- const query = (source, selector, prefix) => deps.queryElements ? deps.queryElements({element:source,selector,prefix}) : root.querySelectorAll(selector);
+ const query = (source, selector, prefix) => deps.queryElements ? deps.queryElements({element:source,selector,prefix:`${prefix}-`}) : root.querySelectorAll(selector);
  const evaluate = (value, node, payload) => deps.evaluateAsync ? deps.evaluateAsync({executeAST:value,node,payload,sandbox:{$this:node}}) : value;
  const resize = typeof ResizeObserver==='function'?new ResizeObserver(entries => {for(const e of entries) for(const p of plans.get(e.target)?.values() || []) if(p.events.includes('resize')&&!p.controller.signal.aborted&&!p.consumed?.has('resize')) {if(p.once.has('resize'))(p.consumed??=new Set()).add('resize');e.target.width=e.contentRect.width+'px';e.target.setAttribute(p.name+'-if-value',e.target.width);run(e.target,p);if(p.once.has('resize')&&![...plans.get(e.target).values()].some(other=>other.events.includes('resize')&&!other.controller.signal.aborted&&!other.consumed?.has('resize')))resize.unobserve(e.target);}}):null;
  function property(target,key){
