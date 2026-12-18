@@ -10,9 +10,19 @@ function register(event, listener, once = false) {
     if (typeof event !== "string") throw new TypeError("Event name must be a string.");
     if (typeof listener !== "function") throw new TypeError("Event listener must be a function.");
     const registry = registryFor(event);
-    const listeners = registry.get(event) || [];
-    listeners.push({ listener, once });
-    registry.set(event, listeners);
+    let bucket = registry.get(event);
+    if (!bucket) {
+        bucket = { entries: new Set(), byListener: new Map() };
+        registry.set(event, bucket);
+    }
+    const entry = { listener, once };
+    let registrations = bucket.byListener.get(listener);
+    if (!registrations) {
+        registrations = new Set();
+        bucket.byListener.set(listener, registrations);
+    }
+    registrations.add(entry);
+    bucket.entries.add(entry);
     return api;
 }
 
@@ -22,20 +32,28 @@ export const once = (event, listener) => register(event, listener, true);
 export function off(event, listener) {
     if (typeof event !== "string") return api;
     const registry = registryFor(event);
-    const listeners = registry.get(event);
-    if (!listeners) return api;
-    const remaining = listeners.filter(entry => entry.listener !== listener);
-    if (remaining.length) registry.set(event, remaining);
-    else registry.delete(event);
+    const bucket = registry.get(event);
+    const registrations = bucket?.byListener.get(listener);
+    if (!registrations) return api;
+    for (const entry of registrations) bucket.entries.delete(entry);
+    bucket.byListener.delete(listener);
+    if (!bucket.entries.size) registry.delete(event);
     return api;
 }
 
 function take(registry, event) {
-    const listeners = registry.get(event) || [];
-    const persistent = listeners.filter(entry => !entry.once);
-    if (persistent.length) registry.set(event, persistent);
-    else registry.delete(event);
-    return listeners;
+    const bucket = registry.get(event);
+    if (!bucket) return [];
+    const entries = [...bucket.entries];
+    for (const entry of entries) {
+        if (!entry.once) continue;
+        bucket.entries.delete(entry);
+        const registrations = bucket.byListener.get(entry.listener);
+        registrations.delete(entry);
+        if (!registrations.size) bucket.byListener.delete(entry.listener);
+    }
+    if (!bucket.entries.size) registry.delete(event);
+    return entries;
 }
 
 async function dispatch(event, payload) {
@@ -64,7 +82,7 @@ async function dispatch(event, payload) {
 
 export function emit(event, payload) {
     if (typeof event !== "string") throw new TypeError("Event name must be a string.");
-    const hadListeners = (exact.get(event)?.length || 0) > 0;
+    const hadListeners = (exact.get(event)?.entries.size || 0) > 0;
     const task = dispatch(event, payload);
     if (payload?.await === true) return task;
     task.catch(error => {
