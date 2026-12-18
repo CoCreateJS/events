@@ -1,42 +1,64 @@
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const path = require("node:path");
-const vm = require("node:vm");
 const test = require("node:test");
 
-const code = fs.readFileSync(path.join(__dirname, "../src/client.js"), "utf8")
-    .replace(/^import .*;\r?\n/gm, "")
-    .replace(/^export \{.*\};\r?\n/gm, "")
-    .replace("CoCreateEvents.init();", "")
-    .replace("export default CoCreateEvents;", "globalThis.CoCreateEvents = CoCreateEvents;");
+let context;
 
-const context = {
-    action: {},
-    observer: {},
-    events: {},
-    on() {},
-    once() {},
-    off() {},
-    emit() {},
-    queryElements: () => [],
-    getAttribute: () => undefined
-};
-const resolverCode = fs.readFileSync(
-    path.join(__dirname, "../../utils/src/modules/object/resolveProperty.js"), "utf8"
-).replace("export function resolveProperty", "function resolveProperty");
-vm.runInNewContext(resolverCode + "\n" + code, context);
+function addDomAttributeSurface(element) {
+    if (!element || typeof element.getAttribute === "function") return element;
+    const values = new Map();
+    const initial = name => element.attributes?.find(attribute => attribute.name === name)?.value ?? null;
+    Object.defineProperties(element, {
+        getAttribute: { value: name => values.has(name) ? values.get(name) : initial(name) },
+        setAttribute: { value: (name, value) => values.set(name, String(value)) },
+        hasAttribute: { value: name => values.has(name) || initial(name) !== null },
+        toggleAttribute: { value: (name, force) => {
+            const enabled = force === undefined ? !values.has(name) && initial(name) === null : force;
+            if (enabled) values.set(name, "");
+            else values.delete(name);
+            return enabled;
+        } }
+    });
+    return element;
+}
 
 test.before(async () => {
-    // Events executes with the browser AST scope, including $value.
     const previousWindow = globalThis.window;
+    const previousMutationObserver = globalThis.MutationObserver;
+    // The unit fixtures are plain objects; the factory still installs its root
+    // observer, so provide the smallest observer surface it needs.
+    globalThis.MutationObserver = class {
+        observe() {}
+        disconnect() {}
+    };
     globalThis.window = {};
     try {
-        const evaluate = await import("../../evaluate/src/client.js");
-        context.evaluateSync = evaluate.evaluateSync;
-        context.evaluateAsync = evaluate.evaluateAsync;
+        const [{ createEngine }, { evaluateAsync, evaluateSync }, { resolveProperty }] = await Promise.all([
+            import("../src/client-engine.js"),
+            import("../../evaluate/src/client.js"),
+            import("../../utils/src/modules/object/resolveProperty.js")
+        ]);
+        const root = { querySelectorAll: () => [], contains: () => false };
+        context = { queryElements: () => [] };
+        const engine = createEngine(root, {
+            evaluateAsync,
+            resolveProperty,
+            queryElements: options => context.queryElements(options),
+            getAttribute: (element, name) => {
+                const value = element.getAttribute?.(name);
+                return typeof value === "string" && value.includes("$")
+                    ? evaluateSync({ executeAST: value, node: element, sandbox: { $this: element } })
+                    : value;
+            }
+        });
+        const setValue = engine.setValue.bind(engine);
+        engine.setValue = (rootElement, sourceElement, targetElement, ...args) =>
+            setValue(rootElement, sourceElement, addDomAttributeSurface(targetElement), ...args);
+        context.CoCreateEvents = engine;
     } finally {
         if (previousWindow === undefined) delete globalThis.window;
         else globalThis.window = previousWindow;
+        if (previousMutationObserver === undefined) delete globalThis.MutationObserver;
+        else globalThis.MutationObserver = previousMutationObserver;
     }
 });
 
@@ -112,7 +134,7 @@ test("bare markers and unrelated attributes do not become assignments", async ()
 
 test("object insertion bindings use their passed position instead of reading a missing attribute", async () => {
     const source = {
-        attributes: [{ name: "input", value: JSON.stringify({ insertAdjacentHTML: "beforeend" }) }],
+        attributes: [{ name: "input", value: JSON.stringify({ "$insertAdjacentHTML": "beforeend" }) }],
         hasAttribute: () => false,
         getValue: () => "<span>Content</span>",
         getAttribute() { assert.fail("Object insertion is not a dotted DOM attribute"); }
@@ -130,10 +152,15 @@ function bindingSource(name, value) {
 }
 
 function editorInsertionSource(position, content) {
+    const entries = {
+        "click.$insertAdjacentHTML": position,
+        "click-value": content
+    };
+    const attributes = Object.entries(entries).map(([name, value]) => ({ name, value }));
     return {
-        attributes: [{ name: "click.insertAdjacentHTML", value: position }],
-        hasAttribute: name => name === "click-value",
-        getAttribute: name => name === "click-value" ? content : position
+        attributes,
+        hasAttribute: name => Object.hasOwn(entries, name),
+        getAttribute: name => entries[name] ?? null
     };
 }
 
@@ -199,7 +226,7 @@ test("lowercased bindings resolve inherited methods and preserve their receiver"
     class Target {
         customMethod(value) { this.received = value; }
     }
-    for (const name of ["click.$custommethod", "click.custommethod"]) {
+    for (const name of ["click.$custommethod"]) {
         const source = bindingSource(name, "argument");
         const target = new Target();
         await context.CoCreateEvents.setValue(source, source, target, "click");
@@ -210,7 +237,7 @@ test("lowercased bindings resolve inherited methods and preserve their receiver"
 
 test("lowercased bindings write mixed-case properties, including undefined properties", async () => {
     for (const initial of ["", undefined]) {
-        const source = bindingSource("input.textcontent", "updated");
+        const source = bindingSource("input.$textcontent", "updated");
         const target = { textContent: initial };
         await context.CoCreateEvents.setValue(source, source, target, "input");
         assert.equal(target.textContent, "updated");
@@ -229,8 +256,8 @@ test("unmatched ordinary bindings retain attribute fallback", async () => {
     assert.deepEqual(received, { name: "data-state", value: "active" });
 });
 
-test("ambiguous bindings reject", async () => {
-    for (const name of ["click.custommethod", "click.$custommethod"]) {
+test("ambiguous explicit JavaScript bindings reject", async () => {
+    for (const name of ["click.$custommethod"]) {
         const source = bindingSource(name, "argument");
         await assert.rejects(context.CoCreateEvents.setValue(source, source, {
             customMethod() {}, custommethod() {}
@@ -297,7 +324,7 @@ test("insertAdjacentElement moves the queried element without reading its value"
     let query;
     let inserted;
     const attributes = [
-        { name: "click.insertAdjacentElement", value: "beforeend" },
+        { name: "click.$insertAdjacentElement", value: "beforeend" },
         { name: "click-element", value: "$document #preview" }
     ];
     attributes.getNamedItem = name => attributes.find(attribute => attribute.name === name);
@@ -308,7 +335,7 @@ test("insertAdjacentElement moves the queried element without reading its value"
     const source = {
         attributes,
         getAttribute(name) {
-            if (name === "click.insertAdjacentElement") return "beforeend";
+            if (name === "click.$insertAdjacentElement") return "beforeend";
             if (name === "click-element") return "$document #preview";
             return null;
         },
@@ -345,7 +372,7 @@ test("an empty method attribute preserves an empty-string argument", async () =>
     assert.deepEqual(args, [""]);
 });
 
-test("a false-valued implicit method binding does not invoke the method", async () => {
+test("ordinary attributes never invoke same-named JavaScript methods", async () => {
     let calls = 0;
     const source = {
         attributes: [{ name: "input.save", value: "false" }],
@@ -359,6 +386,7 @@ test("a false-valued implicit method binding does not invoke the method", async 
 
     await context.CoCreateEvents.setValue(source, source, target, "input");
     assert.equal(calls, 0);
+    assert.equal(target.getAttribute("save"), "false");
 });
 
 test("an explicit $method binding can pass false intentionally", async () => {
@@ -378,7 +406,7 @@ test("an explicit $method binding can pass false intentionally", async () => {
 });
 
 function insertionSource(action, options = {}) {
-    const entries = { [`input.${action}`]: "beforeend", ...options };
+    const entries = { [`input.$${action}`]: "beforeend", ...options };
     const attributes = Object.entries(entries).map(([name, value]) => ({ name, value }));
     attributes.getNamedItem = name => attributes.find(attribute => attribute.name === name);
     return {
@@ -394,7 +422,7 @@ test("HTML and text insertion prefer explicit input-value, including empty value
         for (const value of ["<span>Explicit content</span>", "", false, 0]) {
             const source = insertionSource(action, { "input-value": value, "input-element": "#other" });
             source.getValue = () => { throw new Error("Should not read the event source"); };
-            context.queryElements = () => { throw new Error("Explicit value should take precedence"); };
+            context.queryElements = () => [{ getValue: () => "ignored selected element" }];
             let received;
             const target = { [action](position, content) { received = { position, content }; } };
             await context.CoCreateEvents.setValue(source, source, target, "input");
@@ -443,29 +471,38 @@ test("insertion retains the event-source fallback and awaits asynchronous conten
 
 test("a changed checkbox state propagates after a previous input event", () => {
     const listeners = new Map();
-    const attributes = [];
+    const attributes = [{ name: "input", value: "" }];
     attributes.getNamedItem = () => null;
     const source = {
         type: "checkbox",
+        isConnected: true,
         checked: true,
         attributes,
         getAttribute: () => null,
         addEventListener: (name, listener) => listeners.set(name, listener),
-        removeEventListener() {}
+        removeEventListener() {},
+        dispatchEvent(event) { listeners.get(event.type)?.(event); }
     };
     const events = context.CoCreateEvents;
-    const originalUpdate = events.__updateElements;
     const states = [];
-    events.__updateElements = element => states.push(element.checked);
-    try {
-        events.initElements([source], "input", ["input"]);
-        const input = listeners.get("input");
-        input({ currentTarget: source, type: "input", detail: { skip: false } });
-        source.checked = false;
-        input({ currentTarget: source, type: "input", detail: { skip: true } });
-        input({ currentTarget: source, type: "input", detail: { skip: true } });
-        assert.deepEqual(states, [true, false]);
-    } finally {
-        events.__updateElements = originalUpdate;
-    }
+    source.addEventListener("inputEnd", () => states.push(source.checked));
+    events.initElements([source], "input", ["input"]);
+    const input = listeners.get("input");
+    input({ currentTarget: source, type: "input", detail: { skip: false } });
+    source.checked = false;
+    input({ currentTarget: source, type: "input", detail: { skip: true } });
+    input({ currentTarget: source, type: "input", detail: { skip: true } });
+    assert.deepEqual(states, [true, false]);
+});
+
+test("ordinary and explicit bindings distinguish an attribute from a same-named property", async () => {
+    const target = { textContent: "original" };
+    const ordinary = bindingSource("click.textcontent", "attribute");
+    await context.CoCreateEvents.setValue(ordinary, ordinary, target, "click");
+    assert.equal(target.textContent, "original");
+    assert.equal(target.getAttribute("textcontent"), "attribute");
+    const source = bindingSource("click.$textcontent", "property");
+    await context.CoCreateEvents.setValue(source, source, target, "click");
+    assert.equal(target.textContent, "property");
+    assert.equal(target.getAttribute("textcontent"), "attribute");
 });

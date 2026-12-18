@@ -1,42 +1,27 @@
 <!DOCTYPE html>
 <html lang="en">
-	<head>
-		<title>Observer Events | CoCreateJS</title>
-
-		<!-- CoCreate Favicon -->
-		<link
-			rel="icon"
-			type="image/png"
-			sizes="32x32"
-			href="../assets/favicon.ico" />
-
-		<!-- Custom CSS -->
-		<style type="text/css">
-			.test {
-				background: red;
-			}
-			.new {
-				background: yellow;
-			}
-			.active {
-				background-color: blue;
-			}
-			.hidden {
-				display: none;
-			}
-		</style>
-		<link rel="manifest" href="/manifest.webmanifest" />
-	</head>
-	<body>
-		<div click-query="$parent" click-value="active">click here</div>
-		<div
-			observe-query="$parent"
-			observe-attribute="class"
-			observe-value="active">
-			testing this new value
-		</div>
-
-		<!--<script src="../dist/CoCreate-events.js"></script>-->
-		<script src="https://CoCreateJS.com/dist/CoCreate.js"></script>
-	</body>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>observer | CoCreate Events</title>
+<style>
+body { font: 16px system-ui, sans-serif; margin: 2rem; line-height: 1.6; }
+button, input, textarea { font: inherit; margin: .25rem; }
+.active { background: seagreen; color: white; }
+.inactive { background: #eee; color: #222; }
+</style>
+</head>
+<body>
+<p><a href="index.html">Events demos</a></p>
+<h1>Observer subscriptions</h1>
+<button click-query="$document #watched" click.class="active,inactive">Change observed class</button>
+<p id="watched">Observed element</p>
+<p observe-selector="#watched" observe-types="attributes" observe-attribute-filter="class" observe.$textContent="Class changed">Waiting for change</p>
+<p event="first" first-once="observer" first-selector="#watched" first-types="attributes" first-attribute-filter="class" first.$textContent="First change received">Waiting for first change</p>
+<div style="height:110vh">Scroll to intersection example</div>
+<p intersection-once="intersection" intersection-trigger="visible" intersection.class="active">Intersection target</p>
+<div resize="" resize-query="$document #width" resize.$textContent="$width" style="resize:both;overflow:auto;border:1px solid;width:200px">Resize this box</div>
+<p id="width">Width</p>
+<script src="../dist/CoCreate-events.min.js"></script>
+</body>
 </html>

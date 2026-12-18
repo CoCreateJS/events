@@ -1,72 +1,22 @@
 <!DOCTYPE html>
 <html lang="en">
-	<head>
-		<title>Hover | CoCreateJS</title>
-
-		<!-- Custom CSS -->
-		<style type="text/css">
-			.test {
-				background: red;
-			}
-			.new {
-				background: yellow;
-			}
-			.active {
-				background-color: blue;
-			}
-			.hidden {
-				display: none;
-			}
-		</style>
-		<link rel="manifest" href="/manifest.webmanifest" />
-	</head>
-	<body>
-		<div hover="active" class="test">
-			hhh
-			<!--<div  class="test">click me</div><br/>-->
-		</div>
-
-		<article>
-			<div id="div-01" class="vdom-item">
-				<p>Here is div-01 i should get class hidden</p>
-				<div>
-					<div class="vdom-item">some content1</div>
-					<span hover="test" hover-query="$closest .vdom-item"
-						><i
-							class="height:16px"
-							src="/assets/svg/caret-down.svg"></i
-					></span>
-				</div>
-				<div class="vdom-item">some content2</div>
-			</div>
-			<div class="vdom-item">some content3</div>
-			<div id="div-03">Here is div-03</div>
-		</article>
-		<br />
-		<hr />
-		<div class="vdom-item" hover="active" hover-query="article > div">
-			some content
-		</div>
-		<br />
-		<hr />
-		<div
-			class="vdom-item"
-			hover-attribute="class"
-			hover="active"
-			hover-query=".vdom-item">
-			click for active
-		</div>
-
-		<div
-			class="vdom-item"
-			id="hey"
-			data-test=""
-			hover-attribute="data-test"
-			hover="active, other, hi, jean">
-			some content
-		</div>
-
-		<!--<script src="../dist/CoCreate-events.js"></script>-->
-		<script src="https://CoCreateJS.com/dist/CoCreate.js"></script>
-	</body>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>hover | CoCreate Events</title>
+<style>
+body { font: 16px system-ui, sans-serif; margin: 2rem; line-height: 1.6; }
+button, input, textarea { font: inherit; margin: .25rem; }
+.active { background: seagreen; color: white; }
+.inactive { background: #eee; color: #222; }
+</style>
+</head>
+<body>
+<p><a href="index.html">Events demos</a></p>
+<h1>Hover operations</h1>
+<p hover.class="active,inactive">Hover to rotate classes</p>
+<p mouseover-query="$document #card" mouseover.class="inactive,active" mouseout-query="$document #card" mouseout.class="active,inactive">Move pointer in and out</p>
+<p id="card" class="inactive">Destination</p>
+<script src="../dist/CoCreate-events.min.js"></script>
+</body>
 </html>

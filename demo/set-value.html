@@ -1,27 +1,28 @@
 <!DOCTYPE html>
 <html lang="en">
-	<head>
-		<title>Value | CoCreateJS</title>
-
-		<!-- CoCreate Favicon -->
-		<link
-			rel="icon"
-			type="image/png"
-			sizes="32x32"
-			href="../assets/favicon.ico" />
-		<link rel="manifest" href="/manifest.webmanifest" />
-	</head>
-	<body>
-		<div click-query="#testing" click-value="hello, bye" click-key="ty">
-			<span id="testing" class="{{ty}}">other content</span>
-		</div>
-
-		<form>
-			<input input-query="#testing2" input-attribute="value" />
-			<input id="testing2" />
-		</form>
-
-		<!-- <script src="../../../CoCreateJS/dist/CoCreate.js"></script> -->
-		<script src="https://CoCreateJS.com/dist/CoCreate.js"></script>
-	</body>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>set-value | CoCreate Events</title>
+<style>
+body { font: 16px system-ui, sans-serif; margin: 2rem; line-height: 1.6; }
+button, input, textarea { font: inherit; margin: .25rem; }
+.active { background: seagreen; color: white; }
+.inactive { background: #eee; color: #222; }
+</style>
+</head>
+<body>
+<p><a href="index.html">Events demos</a></p>
+<h1>Value and reverse targeting</h1>
+<label>Forward binding <input input-query="$document #copy" input.$value="$value"></label>
+<input id="copy" readonly>
+<label>Reverse binding <input id="name"></label>
+<p input-target="$document #name" input.$textContent="$value"></p>
+<p event="preview" preview-on="input" preview-target="$document #name" preview-query="$document #message" preview.$textContent="$value"></p>
+<p id="message"></p>
+<textarea id="content">Example text</textarea>
+<button click-query="$document #output" click-element="$document #content" click.$insertAdjacentText="beforeend">Append text</button>
+<div id="output"></div>
+<script src="../dist/CoCreate-events.min.js"></script>
+</body>
 </html>
