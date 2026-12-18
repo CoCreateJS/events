@@ -1,5 +1,6 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
+const factorySource = require("./helpers/client-factory.cjs");
 
 let context;
 
@@ -32,11 +33,12 @@ test.before(async () => {
     };
     globalThis.window = {};
     try {
-        const [{ createEngine }, { evaluateAsync, evaluateSync }, { resolveProperty }] = await Promise.all([
-            import("../src/client-engine.js"),
+        const [{ on, off }, { evaluateAsync, evaluateSync }, { resolveProperty }] = await Promise.all([
+            import("../src/core.js"),
             import("../../evaluate/src/client.js"),
             import("../../utils/src/modules/object/resolveProperty.js")
         ]);
+        const createEngine = new Function("on", "off", factorySource + "\nreturn createEngine;")(on, off);
         const root = { querySelectorAll: () => [], contains: () => false };
         context = { queryElements: () => [] };
         const engine = createEngine(root, {

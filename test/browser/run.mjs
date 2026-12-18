@@ -13,10 +13,8 @@ const webpack = require("webpack");
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const fixtures = path.join(root, "test/fixtures/v7");
 const archiveTest = await readFile(path.join(fixtures, "isolated.html"), "utf8");
-const engineSource = await readFile(path.join(root, "src/client-engine.js"), "utf8");
-const engineInline = engineSource
-    .replace(/^import \{ on, off \} from "\.\/core\.js";\r?\n/, "const on = () => {}; const off = () => {};\n")
-    .replace("export function", "function");
+const engineInline = "const on = () => {}; const off = () => {};\n" +
+    require("../helpers/client-factory.cjs");
 const chromiumRoot = path.join(process.env.HOME || "/home/ubuntu", ".cache/ms-playwright");
 const browserPath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE ||
     readdirSync(chromiumRoot).filter(name => /^chromium-\d+$/.test(name))
