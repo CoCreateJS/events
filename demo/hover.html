@@ -15,8 +15,8 @@ button, input, textarea { font: inherit; margin: .25rem; }
 <p><a href="index.html">Events demos</a></p>
 <h1>Hover operations</h1>
 <p hover.class="active,inactive">Hover to rotate classes</p>
-<p mouseover-query="$document #card" mouseover.class="active" mouseout-query="$document #card" mouseout.class="inactive">Move pointer in and out</p>
-<p id="card">Destination</p>
+<p mouseover-query="$document #card" mouseover.class="inactive,active" mouseout-query="$document #card" mouseout.class="active,inactive">Move pointer in and out</p>
+<p id="card" class="inactive">Destination</p>
 <script src="../dist/CoCreate-events.min.js"></script>
 </body>
 </html>
