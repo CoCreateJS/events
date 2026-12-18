@@ -239,6 +239,44 @@ try {
         await page.close();
     }
 
+    // A disposed declaration must stop after a pending operation settles.
+    {
+        const page = await browser.newPage();
+        await page.setContent(`<button click click.$pause="start" click.title="finished"></button>`);
+        await page.addScriptTag({ content: `${engineInline}\nwindow.engine = createEngine(document);` });
+        const result = await page.evaluate(async () => {
+            const button = document.querySelector("button");
+            const { engine } = window;
+            let completed = 0;
+            let release;
+            button.pause = () => new Promise(resolve => { release = resolve; });
+            button.addEventListener("clickEnd", () => completed++);
+
+            const live = engine.__updateElements(button, "click");
+            const before = { title: button.title, completed };
+            release();
+            await live;
+            const after = { title: button.title, completed };
+
+            button.title = "";
+            const stale = engine.__updateElements(button, "click");
+            button.remove();
+            await Promise.resolve(); // The removal observer disposes the declaration.
+            const disposed = !engine.elements.has(button);
+            release();
+            await stale;
+            return { before, after, disposed, stale: { title: button.title, completed } };
+        });
+        assert.deepEqual(result, {
+            before: { title: "", completed: 0 },
+            after: { title: "finished", completed: 1 },
+            disposed: true,
+            stale: { title: "", completed: 1 }
+        });
+        summary.integration.disposal = result;
+        await page.close();
+    }
+
     // Historical comparison against the archived Dev fixture. Alternate order each repetition.
     for (const size of [100, 1000, 10000]) {
         const rounds = [];

@@ -41,19 +41,22 @@ export function createEngine(root = document, deps = {}) {
   for(const op of ops)if(!op[2]&&!deps.getAttribute&&typeof op[1]==='string')staticValues.set(op,op[1].split(',').map(x=>x.trim()));
   return {name,options,ops,events:[...new Set([...(options.on?.split(',').map(x=>x.trim()).filter(Boolean)??(options.once!==undefined?[]:defaults[name]||[])),...(options.once?.split(',').map(x=>x.trim()).filter(Boolean)||[])])],once:new Set(options.once?.split(',').map(x=>x.trim()).filter(Boolean)||[]),controller:new AbortController()};
  }
- function apply(el,key,raw,deactivate,source,prefix){
+ function apply(el,key,raw,deactivate,source,prefix,isActive){
   const values=Array.isArray(raw)?raw:typeof raw==='string'?raw.split(',').map(x=>x.trim()):[raw];
   if(key==='class'){const old=values.find(v=>v.split(' ').every(c=>el.classList.contains(c)))||'';const value=next(values,old,deactivate);if(old)el.classList.remove(...old.split(' '));if(value)el.classList.add(...value.split(' '));return;}
   if(key==='style'){const old=values.find(v=>el.getAttribute('style')?.replace(/\s/g,'').includes(v.replace(/\s/g,'')))||'';if(old)el.style.removeProperty(old.split(':')[0].trim());const value=next(values,old,deactivate);if(value)for(const s of value.split(';')){const i=s.indexOf(':');if(i>0)el.style.setProperty(s.slice(0,i).trim(),s.slice(i+1).trim());}return;}
-  if(key.toLowerCase()==='$value'&&el.setValue){const old=el.getValue();const write=v=>el.setValue(next(values,v,deactivate),el===source&&['input','change'].includes(prefix)?true:undefined);return old?.then?old.then(write):write(old);}
+  if(key.toLowerCase()==='$value'&&el.setValue){const old=el.getValue();const write = value => {
+    if (isActive()) return el.setValue(next(values,value,deactivate),el===source&&['input','change'].includes(prefix)?true:undefined);
+   };return old?.then?old.then(write):write(old);}
   let target=el;const explicit=key.startsWith('$');if(explicit){const parts=key.slice(1).split('.');key=parts.pop();for(const part of parts){target=target[property(target,part)];if(target==null)return;}}
   const actual=explicit?property(target,key):key;
   if(explicit){const old=target[actual];const value=next(values,old,deactivate);if(typeof old==='function'){return old.call(target,value);}else target[actual]=value;}else if(booleanAttributes.has(key.toLowerCase())){const enabled=value=>value!==false&&value!==null&&value!==undefined&&String(value).toLowerCase()!=='false';const states=values.map(enabled);el.toggleAttribute(key,!deactivate&&next(states,el.hasAttribute(key),false)===true);}else el.setAttribute(key,next(values,el.getAttribute(key),deactivate));
  }
- async function applyEntries(target,source,eventRoot,prefix,plan,op,rawValue,eventSource=source){
+ async function applyEntries(target,source,eventRoot,prefix,plan,op,rawValue,eventSource,isActive){
   const [rawKey]=op;
   const entries=rawKey===null?Object.entries(rawValue||{}):[[rawKey,rawValue]];
   for(const [key,item] of entries){
+   if (!isActive()) return;
    const lower=key.toLowerCase();
    let result;
    if(lower==='$insertadjacenthtml'||lower==='$insertadjacenttext'){
@@ -61,16 +64,18 @@ export function createEngine(root = document, deps = {}) {
     const contentSource=plan.options.element?query(source,plan.options.element,prefix)[0]:eventSource;
     if(plan.options.value===undefined&&!contentSource)continue;
     const selected=plan.options.value??contentSource?.getValue?.()??contentSource?.value??'';
-    const insertContent=content=>insert(target,method,String(item).toLowerCase(),content??'');
+    const insertContent = content => {
+     if (isActive()) return insert(target,method,String(item).toLowerCase(),content??'');
+    };
     result=selected?.then?selected.then(insertContent):insertContent(selected);
    }else if(lower==='$insertadjacentelement'){
     const element=plan.options.element?query(source,plan.options.element,prefix)[0]:null;
     if(element)result=target.insertAdjacentElement(item,element);
-   }else result=apply(target,key,staticValues.get(op)??item,source!==eventRoot,eventSource,prefix);
+   }else result=apply(target,key,staticValues.get(op)??item,source!==eventRoot,eventSource,prefix,isActive);
    if(result?.then)await result;
   }
  }
- function applyOperations(target,source,eventRoot,prefix,plan,eventSource=source,payload){
+ function applyOperations(target,source,eventRoot,prefix,plan,eventSource,payload,isActive){
   let pending;
   const schedule=task=>{
    if(pending){pending=pending.then(task);return;}
@@ -79,28 +84,42 @@ export function createEngine(root = document, deps = {}) {
   };
   for(const op of plan.ops){
    const [rawKey,rawValue,ast]=op;
-   schedule(()=>{const resolved=ast||payload!==undefined||eventSource!==source?evaluate(rawValue,eventSource,payload):deps.getAttribute?deps.getAttribute(source,prefix+'.'+rawKey):rawValue;return resolved?.then?resolved.then(value=>applyEntries(target,source,eventRoot,prefix,plan,op,value,eventSource)):applyEntries(target,source,eventRoot,prefix,plan,op,resolved,eventSource);});
+   schedule(() => {
+    if (!isActive()) return;
+    const resolved = ast || payload !== undefined || eventSource !== source
+     ? evaluate(rawValue,eventSource,payload)
+     : deps.getAttribute ? deps.getAttribute(source,prefix+'.'+rawKey) : rawValue;
+    const applyValue = value => applyEntries(target,source,eventRoot,prefix,plan,op,value,eventSource,isActive);
+    return resolved?.then ? resolved.then(applyValue) : applyValue(resolved);
+   });
   }
   return pending;
  }
  async function run(el,plan,params,eventSource=el,payload){
-  if(!el.isConnected||plan.controller.signal.aborted)return;
+  const isActive = () => el.isConnected && !plan.controller.signal.aborted;
+  if (!isActive()) return;
   const group=plan.options.group;
   const sources=group?root.querySelectorAll('['+plan.name+'-group="'+CSS.escape(group)+'"]'):[el];
   for(const source of sources){
+   if (!isActive()) return;
    const current=plans.get(source)?.get(plan.name)||plan;
    const options=current.options;
    if(+options['set-timeout']>0)await new Promise(resolve=>setTimeout(resolve,+options['set-timeout']));
-   if(!source.isConnected||current.controller.signal.aborted||plan.controller.signal.aborted)continue;
+   const isSourceActive = () => isActive() && source.isConnected && !current.controller.signal.aborted;
+   if (!isSourceActive()) continue;
    if(+options['set-interval']>0&&!current.timer)current.timer=setInterval(()=>{
     if(!el.isConnected||!source.isConnected){clearInterval(current.timer);current.timer=null;return;}
     run(el,plan,params,eventSource,payload);
    },+options['set-interval']);
    const targets=options.query||params?query(source,options.query||params,plan.name):[source];
    const context=source===el?eventSource:source;
-   for(const target of targets){const pending=applyOperations(target,source,el,plan.name,current,context,payload);if(pending)await pending;}
+   for (const target of targets) {
+    if (!isSourceActive()) break;
+    const pending = applyOperations(target,source,el,plan.name,current,context,payload,isSourceActive);
+    if (pending) await pending;
+   }
   }
-  el.dispatchEvent(new CustomEvent(plan.name+'End',{detail:{}}));
+  if (isActive()) el.dispatchEvent(new CustomEvent(plan.name+'End',{detail:{}}));
  }
  async function setValue(rootElement,sourceElement,targetElement,prefix,events){
   if(events?.includes('mouseout')&&targetElement.matches?.(':hover')){
@@ -108,7 +127,7 @@ export function createEngine(root = document, deps = {}) {
    return;
   }
   const plan=plans.get(sourceElement)?.get(prefix)||compile(sourceElement,prefix);
-  return applyOperations(targetElement,sourceElement,rootElement,prefix,plan);
+  return applyOperations(targetElement,sourceElement,rootElement,prefix,plan,sourceElement,undefined,() => !plan.controller.signal.aborted);
  }
  function cleanup(p){p.controller.abort();clearInterval(p.timer);p.io?.disconnect();p.mo?.disconnect();if(p.observerName)deps.observer?.uninit(p.observerName);}
  function dispose(el){const map=plans.get(el);if(!map)return;for(const p of map.values())cleanup(p);resize?.unobserve(el);plans.delete(el);elements.delete(el);}
