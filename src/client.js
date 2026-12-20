@@ -161,15 +161,17 @@ export function createEngine(root = document, deps = {}) {
     if(!el.isConnected||!source.isConnected){clearInterval(current.timer);current.timer=null;return;}
     run(el,plan,params,eventSource,payload);
    },+options['set-interval']);
-   const targets=[];
+   let targets;
    if(options.controls!==undefined){
+    targets=[];
     for(const id of options.controls){
      const target=source.ownerDocument.getElementById(id);
      if(target)targets.push(target);
     }
    }else if(options.query||params){
-    for(const target of query(source,options.query||params,plan.name))targets.push(target);
-   }else targets.push(source);
+    const result=query(source,options.query||params,plan.name);
+    targets=Array.isArray(result)?result:Array.from(result);
+   }else targets=[source];
    const context=source===el?eventSource:source;
    for (const target of targets) {
     if (!isSourceActive()) break;
