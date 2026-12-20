@@ -53,7 +53,7 @@ export function createEngine(root = document, deps = {}) {
  const next=(values,old,deactivate)=>deactivate?'':values[(values.indexOf(old)+1)%values.length];
  function compile(el,name){
   const options={}, ops=[];
-  for(const a of el.attributes){if(a.name.startsWith(name+'-'))options[a.name.slice(name.length+1)]=a.value;else if(a.name.startsWith(name+'.'))ops.push([a.name.slice(name.length+1),a.value]);else if(a.name===name&&a.value.trim().startsWith('{'))ops.push(...Object.entries(JSON.parse(a.value)).map(([k,v])=>[k,v,true]));else if(a.name===name&&a.value.trim().startsWith('$'))ops.push([null,a.value,true]);}
+  for(const a of el.attributes){if(attributePrefix(a.name)!==name)continue;if(a.name.startsWith(name+'-'))options[a.name.slice(name.length+1)]=a.value;else if(a.name.startsWith(name+'.'))ops.push([a.name.slice(name.length+1),a.value]);else if(a.name===name&&a.value.trim().startsWith('{'))ops.push(...Object.entries(JSON.parse(a.value)).map(([k,v])=>[k,v,true]));else if(a.name===name&&a.value.trim().startsWith('$'))ops.push([null,a.value,true]);}
   for(const op of ops)if(!op[2]&&!deps.getAttribute&&typeof op[1]==='string')staticValues.set(op,op[1].split(',').map(x=>x.trim()));
   return {name,options,ops,events:[...new Set([...(options.on?.split(',').map(x=>x.trim()).filter(Boolean)??(options.once!==undefined?[]:defaults[name]||[])),...(options.once?.split(',').map(x=>x.trim()).filter(Boolean)||[])])],once:new Set(options.once?.split(',').map(x=>x.trim()).filter(Boolean)||[]),controller:new AbortController()};
  }
@@ -158,19 +158,27 @@ export function createEngine(root = document, deps = {}) {
  function dispose(el){const map=plans.get(el);if(!map)return;for(const p of map.values())cleanup(p);resize?.unobserve(el);plans.delete(el);elements.delete(el);}
  function register(name,events,callback){if(!name)return;if(callback!==undefined){if(typeof callback!=='function')throw new TypeError('Event predicate must be a function');predicates.set(name,callback);}if(events!==undefined)defaults[name]=events;if(custom.has(name))return;custom.set(name,custom.size);deps.actions?.init({name,endEvent:name+"End",callback:({element,params})=>{const p=plans.get(element)?.get(name);if(p)return run(element,p,params);}});}
  for(const name of Object.keys(defaults))register(name);
+ function attributePrefix(name) {
+  if (custom.has(name)) return name;
+  const dot = name.indexOf('.');
+  if (dot !== -1) {
+   const prefix = name.slice(0,dot);
+   return custom.has(prefix) ? prefix : undefined;
+  }
+  for (let i = name.lastIndexOf('-'); i > 0; i = name.lastIndexOf('-',i-1)) {
+   const prefix = name.slice(0,i);
+   if (custom.has(prefix)) return prefix;
+  }
+ }
  function discover(attributes) {
   const active = new Set();
   for (const {name} of attributes) {
-   if (custom.has(name)) active.add(name);
-   for (let i = 1; i < name.length; i++) {
-    const delimiter = name[i];
-    if (delimiter !== '-' && delimiter !== '.') continue;
-    const prefix = name.slice(0,i);
-    if (!custom.has(prefix)) continue;
-    if (delimiter === '-' || (deps.knownTargets || []).some(target => target.toLowerCase() === name.slice(i+1))) {
-     active.add(prefix);
-    }
-   }
+   const prefix = attributePrefix(name);
+   if (!prefix) continue;
+   const suffix = name.slice(prefix.length);
+   if (!suffix || suffix.startsWith('-') || suffix.startsWith('.$') ||
+       (deps.knownTargets || []).some(target => target.toLowerCase() === suffix.slice(1)))
+    active.add(prefix);
   }
   return new Set([...active].sort((a,b) => custom.get(a) - custom.get(b)));
  }
