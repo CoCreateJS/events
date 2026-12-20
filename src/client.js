@@ -54,6 +54,7 @@ export function createEngine(root = document, deps = {}) {
  function compile(el,name){
   const options={}, ops=[];
   for(const a of el.attributes){if(attributePrefix(a.name)!==name)continue;if(a.name.startsWith(name+'-'))options[a.name.slice(name.length+1)]=a.value;else if(a.name.startsWith(name+'.'))ops.push([a.name.slice(name.length+1),a.value]);else if(a.name===name&&a.value.trim().startsWith('{'))ops.push(...Object.entries(JSON.parse(a.value)).map(([k,v])=>[k,v,true]));else if(a.name===name&&a.value.trim().startsWith('$'))ops.push([null,a.value,true]);}
+  if(options.controls!==undefined)options.controls=[...new Set(options.controls.split(/\s+/).filter(Boolean))];
   for(const op of ops)if(!op[2]&&!deps.getAttribute&&typeof op[1]==='string')staticValues.set(op,op[1].split(',').map(x=>x.trim()));
   return {name,options,ops,events:[...new Set([...(options.on?.split(',').map(x=>x.trim()).filter(Boolean)??(options.once!==undefined?[]:defaults[name]||[])),...(options.once?.split(',').map(x=>x.trim()).filter(Boolean)||[])])],once:new Set(options.once?.split(',').map(x=>x.trim()).filter(Boolean)||[]),controller:new AbortController()};
  }
@@ -129,8 +130,7 @@ export function createEngine(root = document, deps = {}) {
    },+options['set-interval']);
    const targets=[];
    if(options.controls!==undefined){
-    const ids=new Set(options.controls.split(/\s+/).filter(Boolean));
-    for(const id of ids){
+    for(const id of options.controls){
      const target=source.ownerDocument.getElementById(id);
      if(target)targets.push(target);
     }
